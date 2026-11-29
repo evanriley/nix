@@ -105,8 +105,7 @@ in
             git -C "$checkout" checkout --quiet --detach "$commit"
             cd "$checkout"
             CACHIX_AUTH_TOKEN=$(<${secretPath "cachix-token"})
-            ORCA_CACHIX_TOKEN=$(<${secretPath "orca-cachix-token"})
-            export CACHIX_AUTH_TOKEN ORCA_CACHIX_TOKEN
+            export CACHIX_AUTH_TOKEN
             CLOUDFLARE_API_TOKEN=$(sed -n 's/^CLOUDFLARE_API_TOKEN=//p' ${secretPath "cloudflare-workers"})
             CLOUDFLARE_ACCOUNT_ID=$(sed -n 's/^CLOUDFLARE_ACCOUNT_ID=//p' ${secretPath "cloudflare-workers"})
             export CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
@@ -633,11 +632,6 @@ in
 
           gerrit-ci-key = {
             file = secrets + "/blaziken/gerrit-ci-key.age";
-            owner = mainAgent;
-          };
-
-          orca-cachix-token = {
-            file = secrets + "/blaziken/orca-cachix-token.age";
             owner = mainAgent;
           };
 

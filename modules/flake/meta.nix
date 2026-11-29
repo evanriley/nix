@@ -33,7 +33,7 @@ in
     # home directory (/home/evan or /Users/evan).
     repoDir = "maybe/nix";
     # inputs.self carries the whole monorepo as string context, so secrets
-    # are copied on their own to keep orca and manta out of every host.
+    # are copied on their own to keep orca2 and manta out of every host.
     secrets = builtins.path {
       path = ../../secrets;
       name = "secrets";
