@@ -26,6 +26,7 @@ in
     mpv
     bitwarden
     yubikey
+    antigravity
     mail
   ];
 
