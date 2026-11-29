@@ -26,8 +26,6 @@ in
     mpv
     bitwarden
     yubikey
-    emacs
-    eca
     mail
   ];
 

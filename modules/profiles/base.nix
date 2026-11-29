@@ -12,8 +12,6 @@ in
     shell
     git
     ai
-    eca
-    emacs
     mail
   ];
 
@@ -25,7 +23,6 @@ in
     shell
     git
     ai
-    eca
     mail
   ];
 
