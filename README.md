@@ -86,11 +86,11 @@ blaziken has no IPMI or console, so a kernel that does not boot would need a
 rescue on site. A trial boots the new kernel by `kexec` with the hardware
 watchdog (`intel_oc_wdt`) armed across the jump:
 
-- The trial kernel has `boot_trial=1` on its command line and a 900 s hardware
+- The trial kernel has `boot_trial=1` on its command line and a 300 s hardware
   watchdog timeout (`intel_oc_wdt.heartbeat`). systemd's own watchdog is off
   until the trial is confirmed.
 - `boot-trial-confirm.service` runs `blaziken-health-check` every 30 s for up
-  to 5 minutes. When it passes, the booted system becomes the last-good entry
+  to 4 minutes. When it passes, the booted system becomes the last-good entry
   (profile `system-profiles/lastgood`, submenu `NixOS - Profile 'lastgood'`,
   GRUB `saved_entry`) and the systemd watchdogs come back. When it keeps
   failing, the unit reboots the machine.
@@ -288,7 +288,7 @@ pair (`disko.nix`) with GRUB on both. It imports `nixos.server` and
 
 | Service | Address | Module in `modules/hosts/blaziken/` |
 | --- | --- | --- |
-| nginx, wildcard ACME cert | `*.pis.fyi` | `nginx.nix` |
+| nginx, wildcard ACME cert, HSTS | `*.pis.fyi` | `nginx.nix`, `hsts.nix` |
 | Homepage behind Anubis | `pis.fyi` | `homepage/` |
 | Gerrit behind Anubis, Pocket ID login | `git.pis.fyi` | `gerrit.nix` |
 | cgit behind Anubis | `code.pis.fyi` | `gerrit.nix` |
@@ -296,11 +296,17 @@ pair (`disko.nix`) with GRUB on both. It imports `nixos.server` and
 | git-bug read-only web UI behind Anubis | `bugs.pis.fyi` | `git-bug.nix` |
 | git-bug web UI behind Anubis, Pocket ID login | `bugs-edit.pis.fyi` | `git-bug.nix` |
 | Pocket ID (OIDC provider) | `id.pis.fyi` | `pocket-id.nix` |
+| NewsBlur RSS reader, newsletters | `news.pis.fyi` | `newsblur.nix` |
+| RusTiCal CalDAV/CardDAV, Pocket ID login | `dav.pis.fyi` | `rustical.nix` |
 | KOReader sync (crosspoint-sync), Hardcover connector | `kosync.pis.fyi` | `kosync.nix` |
 | Change short links | `cl.pis.fyi/<n>` | `gerrit.nix` |
 | Bug short links | `b.pis.fyi/<id>` | `git-bug.nix` |
 | Other subdomains redirect home | `*.pis.fyi` | `nginx.nix` |
-| Mail (send-only, forwards) | `mail.pis.fyi` | `mail.nix` |
+| Mail (Postfix, Dovecot, rspamd, ManageSieve) | `mail.pis.fyi` | `mail.nix` |
+| Roundcube webmail | `mail.pis.fyi` | `roundcube.nix` |
+| rspamd web UI, Pocket ID login | `rspamd.pis.fyi` | `rspamd-ui.nix` |
+| Autoconfig and MTA-STS policies | `autoconfig.*`, `mta-sts.*` | `mail-discovery.nix` |
+| fail2ban jails (mail, Roundcube, kosync) | host | `fail2ban.nix` |
 | Buildkite agents (two) | queue `blaziken` | `buildkite.nix` |
 | Gerrit-to-Buildkite webhook | local | `ci-trigger.nix` |
 | Spot builder launcher | GCE, queue `spot-builders` | `ci-spot-poller.nix` |
@@ -311,25 +317,38 @@ pair (`disko.nix`) with GRUB on both. It imports `nixos.server` and
 
 ### Mail
 
-`mail.nix` runs simple-nixos-mailserver on `mail.pis.fyi`. It sends Gerrit's
-mail as `gerrit@pis.fyi` through the local Postfix on `127.0.0.1:25` and
-forwards `postmaster@`, `abuse@` and `gerrit@pis.fyi` to
-`evan@evanriley.com`. There are no mailboxes or login accounts, and no mail
-secrets.
+`mail.nix` runs simple-nixos-mailserver (Postfix, Dovecot with full-text search
+and ManageSieve, and rspamd) on `mail.pis.fyi`, with Roundcube webmail
+(`roundcube.nix`) on the same hostname. It serves `pis.fyi`, `evanriley.com`,
+`evanriley.dev`, `evanriley.me` and `evanriley.net`:
 
-Cloudflare, zone `pis.fyi`, all records DNS-only:
+- `evan@evanriley.com` holds the mailbox and catch-all aliases across all five
+  domains; `postmaster@`, `abuse@`, `gerrit@` and `news@pis.fyi` forward there.
+- Local mail (`gerrit@pis.fyi` and NewsBlur on the `podman-nb` bridge) submits
+  through Postfix on port 25. SASL authentication is disabled on port 25 and
+  enabled only on port 465 (`submissions`), with IMAP on port 993 and
+  ManageSieve on port 4190.
+- `newsletters.news.pis.fyi` delivers incoming newsletters to NewsBlur over a
+  Postfix pipe transport (`newsblur-newsletter`).
+- `mail-discovery.nix` serves Mozilla autoconfig XML and `mta-sts.txt` (`mode:
+  enforce`, `max_age: 604800`) for every mail domain.
 
-- `A`/`AAAA` for `@`, `*` and `mail`: `147.135.1.187` and
+Cloudflare DNS records across the mail domains (all DNS-only):
+
+- `A`/`AAAA` for `pis.fyi`, `*.pis.fyi` and `mail.pis.fyi`: `147.135.1.187` and
   `2604:2dc0:100:bb::1`.
-- `MX` for `@`: `10 mail.pis.fyi`.
-- `TXT` for `@`: `v=spf1 mx -all`.
-- `TXT` for `_dmarc`: `v=DMARC1; p=none`.
-- `TXT` for `mail._domainkey`: the contents of `/var/dkim/pis.fyi.mail.txt`,
+- `MX` for each domain (and `newsletters.news.pis.fyi`): `10 mail.pis.fyi`.
+- `TXT` for `pis.fyi`: `v=spf1 mx -all`; for the `evanriley.*` domains:
+  `v=spf1 a:mail.pis.fyi -all`.
+- `TXT` for `_dmarc`: `v=DMARC1; p=quarantine; rua=mailto:dmarc@<domain>`.
+- `TXT` for `mail._domainkey`: the contents of `/var/dkim/<domain>.mail.txt`,
   with the quoted `p=` chunks joined and the quotes and spaces removed.
+- `TXT` for `_mta-sts`: `v=STSv1; id=20261103`.
+- `TXT` for `_smtp._tls`: `v=TLSRPTv1; rua=mailto:tlsrpt@<domain>`.
 - PTR for both addresses, set in the OVH panel: `mail.pis.fyi`.
 
-The DKIM key is generated at activation; `/var/dkim` is in the Borg backup. A
-lost key needs a new selector.
+DKIM keys are generated at activation; `/var/dkim` and `/var/vmail` are in the
+Borg backup. A lost DKIM key needs a new selector.
 
 `mailserver.localDnsResolver` makes kresd the only system resolver. `mail.nix`
 forwards the `ts.net` suffix to Tailscale's resolver at `100.100.100.100` in
@@ -400,20 +419,20 @@ the external ID `discovery-oauth:<Pocket ID user ID>`; an account created
 before the switch needs that external ID added to `refs/meta/external-ids` in
 All-Users before its first Pocket ID login.
 
-The login runs on the gerrit-oauth-provider plugin, vendored as
-`modules/hosts/blaziken/gerrit-oauth-provider.jar`: a `stable-3.14` CI build,
-because no release of its OIDC discovery provider loads on Gerrit 3.14. When
-nixpkgs ships Gerrit 3.15, replace it with the release `oauth-discovery.jar`
-for that version and update the hash in `gerrit.nix`.
+The login runs on the `gerrit-oauth-provider` plugin (`oauth-discovery.jar`
+from [davido/gerrit-oauth-provider](https://github.com/davido/gerrit-oauth-provider),
+fetched in `gerrit.nix`).
 
-git-bug editing at `bugs-edit.pis.fyi` sits behind oauth2-proxy, which
-logs in through a second Pocket ID OIDC client with callback URL
-`https://bugs-edit.pis.fyi/oauth2/callback`. `git-bug.nix` sets the
-client ID and admits only `evan@evanriley.com`, whose email must be marked
-verified in Pocket ID. The client secret is
-`secrets/blaziken/git-bug-oidc-secret.age` and the cookie secret is
-`secrets/blaziken/oauth2-proxy-cookie-secret.age`. The read-only instance at
-`bugs.pis.fyi` restarts after each sync that pushes new bug refs.
+git-bug editing at `bugs-edit.pis.fyi` sits behind oauth2-proxy, and the rspamd
+web UI at `rspamd.pis.fyi` sits behind `oauth2-proxy-rspamd` (`rspamd-ui.nix`).
+Both log in through Pocket ID with callback URLs
+`https://bugs-edit.pis.fyi/oauth2/callback` and
+`https://rspamd.pis.fyi/oauth2/callback`, admitting only `evan@evanriley.com`,
+whose email must be marked verified in Pocket ID. `git-bug.nix` sets the client
+ID; the client secret is `secrets/blaziken/git-bug-oidc-secret.age` and the
+cookie secret is `secrets/blaziken/oauth2-proxy-cookie-secret.age`. The
+read-only git-bug instance at `bugs.pis.fyi` restarts after each sync that
+pushes new bug refs.
 
 ### Spot builders
 
@@ -694,6 +713,55 @@ writes a consistent copy of `crosspoint.db` to `backup.sqlite3`.
    ```
 
 3. Start crosspoint-sync: `sudo systemctl start crosspoint-sync`.
+
+### NewsBlur
+
+Before each backup run, `newsblur-dump.service` writes `newsblur.pgdump` and
+`mongo.archive.gz` to `/var/backup/newsblur/`. blaziken also backs up
+`/var/lib/redis-newsblur`.
+
+1. Stop the NewsBlur app services and Redis (keep `postgresql` and
+   `podman-newsblur-mongo` running):
+
+   ```sh
+   sudo systemctl stop newsblur-setup podman-newsblur-web podman-newsblur-celery podman-newsblur-node podman-newsblur-imageproxy redis-newsblur
+   ```
+
+2. Extract the dumps and Redis state:
+
+   ```sh
+   sudo borgmatic extract --archive latest --path var/backup/newsblur var/lib/redis-newsblur --destination /
+   ```
+
+3. Restore PostgreSQL and MongoDB:
+
+   ```sh
+   sudo runuser -u postgres -- pg_restore -c --if-exists -d newsblur /var/backup/newsblur/newsblur.pgdump
+   sudo podman exec -i newsblur-mongo mongorestore --port 29019 --archive --gzip --drop < /var/backup/newsblur/mongo.archive.gz
+   ```
+
+4. Start Redis and NewsBlur:
+
+   ```sh
+   sudo systemctl start redis-newsblur newsblur-setup podman-newsblur-web podman-newsblur-celery podman-newsblur-node podman-newsblur-imageproxy
+   ```
+
+### Roundcube
+
+Before each backup run, `roundcube-dump.service` writes `roundcube.pgdump` to
+`/var/backup/roundcube/`.
+
+1. Extract the dump:
+
+   ```sh
+   sudo borgmatic extract --archive latest --path var/backup/roundcube --destination /
+   ```
+
+2. Restore the PostgreSQL database:
+
+   ```sh
+   sudo runuser -u postgres -- pg_restore -c --if-exists -d roundcube /var/backup/roundcube/roundcube.pgdump
+   ```
 
 ## Inspiration and resources
 
