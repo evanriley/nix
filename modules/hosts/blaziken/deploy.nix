@@ -246,7 +246,8 @@ in
     {
       bootTrial = {
         healthCheck = config.blaziken.healthCheck;
-        trialSeconds = 900;
+        healthCheckTimeoutSeconds = 240;
+        trialSeconds = 300;
         heartbeatParameter = "intel_oc_wdt.heartbeat";
         inherit stateDirectory;
         redeployUnit = "blaziken-deploy.service";
