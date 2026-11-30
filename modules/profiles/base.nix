@@ -10,6 +10,7 @@ in
     locale
     networking
     shell
+    atuin
     git
     ai
     mail

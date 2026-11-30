@@ -12,12 +12,13 @@ in
     {
       programs.fish.enable = true;
       users.users.${user.name}.shell = pkgs.fish;
-      age.secrets.atuin-key = atuinKey;
       programs.direnv = {
         enable = true;
         nix-direnv.enable = true;
       };
     };
+
+  flake.modules.nixos.atuin.age.secrets.atuin-key = atuinKey;
 
   flake.modules.darwin.shell =
     { pkgs, ... }:
