@@ -67,7 +67,7 @@ in
       services.gerrit = {
         enable = true;
         serverId = "efb806d6-0752-468a-b31d-e463214486d2";
-        jvmHeapLimit = "4g";
+        jvmHeapLimit = "2g";
         listenAddress = "127.0.0.1:8082";
         builtinPlugins = [ "webhooks" ];
         plugins = [

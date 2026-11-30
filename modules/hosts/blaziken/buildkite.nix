@@ -407,7 +407,7 @@ in
         };
       };
 
-      loopbackAllowedPorts = "53,80,443,29418";
+      loopbackAllowedPorts = "53,443,29418";
       blockLoopbackRules = map (
         agent:
         "OUTPUT -o lo -p tcp -m tcp --dport 1:32767 --syn -m multiport ! --dports ${loopbackAllowedPorts} -m owner --uid-owner ${agent} -j REJECT --reject-with tcp-reset"
@@ -430,6 +430,8 @@ in
         environment.CMAKE_BUILD_PARALLEL_LEVEL = "4";
         serviceConfig = {
           CPUWeight = 20;
+          IOWeight = 20;
+          MemoryHigh = "12G";
           OOMScoreAdjust = 500;
         };
       };
@@ -538,7 +540,11 @@ in
             }
           ];
 
-          nix-daemon.serviceConfig.CPUWeight = 20;
+          "nix-daemon@".serviceConfig = {
+            CPUWeight = 20;
+            IOWeight = 20;
+            OOMScoreAdjust = 500;
+          };
         }
         {
           ci-nightly = {
@@ -579,7 +585,7 @@ in
       systemd.timers.ci-nightly = {
         wantedBy = [ "timers.target" ];
         timerConfig = {
-          OnCalendar = "*-*-* 03:00";
+          OnCalendar = "Sun *-*-* 03:00";
           Persistent = true;
         };
       };

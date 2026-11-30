@@ -479,8 +479,8 @@ def test_cycle_launch_sends_spot_builder_instance(harness: Harness) -> None:
                         "zones/us-central1-a/diskTypes/hyperdisk-balanced"
                     ),
                     "diskSizeGb": "60",
-                    "provisionedIops": "6000",
-                    "provisionedThroughput": "400",
+                    "provisionedIops": "3000",
+                    "provisionedThroughput": "140",
                 },
             }
         ],

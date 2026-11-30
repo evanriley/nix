@@ -430,8 +430,8 @@ def instance_body(
                     ),
                     "diskType": f"zones/{zone}/diskTypes/hyperdisk-balanced",
                     "diskSizeGb": "60",
-                    "provisionedIops": "6000",
-                    "provisionedThroughput": "400",
+                    "provisionedIops": "3000",
+                    "provisionedThroughput": "140",
                 },
             }
         ],
