@@ -16,6 +16,7 @@ let
     "oauth2-proxy-rspamd.service"
     "pocket-id.service"
     "rustical.service"
+    "crosspoint-sync.service"
     "phpfpm-roundcube.service"
     "ci-trigger.service"
     "ci-spot-poller.service"
@@ -94,6 +95,14 @@ let
     {
       url = "mail.${domain}";
       expect = 200;
+    }
+    {
+      url = "kosync.${domain}";
+      expect = 200;
+    }
+    {
+      url = "rspamd.${domain}";
+      expect = 307;
     }
   ];
 in
@@ -208,8 +217,8 @@ in
 
           while read -r unit _; do
             case "$unit" in
-              ci-nightly.service | ci-flake-update.service | nix-daemon@*.service) ;;
-              blaziken-deploy.service)
+              nix-daemon@*.service) ;;
+              blaziken-deploy.service | ci-nightly.service | ci-flake-update.service)
                 if [ "$deploy" = false ]; then
                   failures+=("failed unit: $unit")
                 fi
@@ -322,6 +331,16 @@ in
             failures+=("$stuck")
           fi
 
+          for mount in / /boot/efi; do
+            if [ -e "$mount" ]; then
+              used_pct="$(df -P --output=pcent "$mount" | tail -n 1 | tr -dc '0-9')"
+              if [ -n "$used_pct" ] && [ "$used_pct" -ge 85 ]; then
+                failures+=("$mount is ''${used_pct}% full")
+              fi
+            fi
+          done
+
+          dnsbl_failures=()
           check_blocklist() {
             local address="$1" name="$2" zone="$3" answer
             local -a answers=() refused=() listed=()
@@ -336,21 +355,40 @@ in
               fi
             done
             if [ "''${#refused[@]}" -gt 0 ]; then
-              failures+=("$zone refused the query: ''${refused[*]}")
+              dnsbl_failures+=("$zone refused the query: ''${refused[*]}")
             elif [ "''${#listed[@]}" -gt 0 ]; then
-              failures+=("$address listed on $zone: ''${listed[*]}")
+              dnsbl_failures+=("$address listed on $zone: ''${listed[*]}")
             fi
           }
-          ${lib.concatMapStrings (
-            query:
-            "check_blocklist ${
-              lib.escapeShellArgs [
-                query.address
-                query.name
-                query.zone
-              ]
-            }\n"
-          ) blocklistQueries}
+
+          dnsbl_cache=/run/blaziken-dnsbl.cache
+          now="$(date +%s)"
+          if [ -f "$dnsbl_cache" ] && [ "$((now - $(stat -c %Y "$dnsbl_cache")))" -lt 3600 ]; then
+            while IFS= read -r line; do
+              if [ -n "$line" ]; then
+                failures+=("$line")
+              fi
+            done < "$dnsbl_cache"
+          else
+            ${lib.concatMapStrings (
+              query:
+              "check_blocklist ${
+                lib.escapeShellArgs [
+                  query.address
+                  query.name
+                  query.zone
+                ]
+              }\n"
+            ) blocklistQueries}
+            dnsbl_tmp="$(mktemp "$dnsbl_cache.XXXXXX")"
+            if [ "''${#dnsbl_failures[@]}" -gt 0 ]; then
+              printf '%s\n' "''${dnsbl_failures[@]}" > "$dnsbl_tmp"
+              failures+=("''${dnsbl_failures[@]}")
+            else
+              : > "$dnsbl_tmp"
+            fi
+            mv -f "$dnsbl_tmp" "$dnsbl_cache"
+          fi
 
           ${report "${heartbeatPing}/bin/healthchecks-heartbeat-ping"}
         '';
