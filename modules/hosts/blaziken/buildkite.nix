@@ -384,6 +384,25 @@ in
         '';
       };
 
+      waitForGerrit = pkgs.writeShellApplication {
+        name = "wait-for-gerrit";
+        runtimeInputs = [
+          pkgs.bash
+          pkgs.coreutils
+        ];
+        text = ''
+          deadline=$((SECONDS + 120))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            if timeout 2 bash -c 'exec 3<>/dev/tcp/127.0.0.1/29418' 2>/dev/null; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "127.0.0.1:29418 (Gerrit SSH) did not accept a TCP connection within 120s; check systemctl status gerrit" >&2
+          exit 1
+        '';
+      };
+
       gracefulReload = agent: {
         # Restarting on activation kills the running job; SIGTERM lets it finish first.
         reloadIfChanged = true;
@@ -550,11 +569,15 @@ in
           ci-nightly = {
             description = "Run a full Buildkite build of Gerrit main";
             wants = [ "network-online.target" ];
-            after = [ "network-online.target" ];
+            after = [
+              "network-online.target"
+              "gerrit.service"
+            ];
             serviceConfig = {
               Type = "oneshot";
               User = mainAgent;
               Group = mainAgent;
+              ExecStartPre = lib.getExe waitForGerrit;
               ExecStart = "${nightlyBuild}/bin/ci-nightly";
               TimeoutStartSec = "6h";
             };
@@ -563,7 +586,10 @@ in
           ci-flake-update = {
             description = "Open Gerrit changes that update flake inputs and pinned packages";
             wants = [ "network-online.target" ];
-            after = [ "network-online.target" ];
+            after = [
+              "network-online.target"
+              "gerrit.service"
+            ];
             environment = {
               FLAKE_UPDATE_REMOTE = "ssh://buildkite@git.${domain}:29418/maybe";
               FLAKE_UPDATE_GERRIT = "ssh://buildkite@git.${domain}:29418";
@@ -575,6 +601,7 @@ in
               Type = "oneshot";
               User = mainAgent;
               Group = mainAgent;
+              ExecStartPre = lib.getExe waitForGerrit;
               ExecStart = "${flakeUpdate}/bin/ci-flake-update";
               TimeoutStartSec = "2h";
             };
