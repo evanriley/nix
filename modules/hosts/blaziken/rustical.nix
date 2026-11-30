@@ -24,7 +24,7 @@ in
               "openid"
               "profile"
             ];
-            allow_sign_up = true;
+            allow_sign_up = false;
           };
         };
       };

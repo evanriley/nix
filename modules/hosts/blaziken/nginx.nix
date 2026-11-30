@@ -19,6 +19,9 @@ in
 
       services.nginx = {
         enable = true;
+        commonHttpConfig = ''
+          limit_req_zone $binary_remote_addr zone=auth:10m rate=10r/m;
+        '';
         recommendedGzipSettings = true;
         recommendedOptimisation = true;
         recommendedProxySettings = true;

@@ -6,6 +6,19 @@ in
 {
   flake.modules.nixos.blaziken =
     { config, ... }:
+    let
+      proxyLocation = extra: {
+        proxyPass = "http://127.0.0.1:${toString port}";
+        recommendedProxySettings = false;
+        extraConfig = ''
+          proxy_set_header Host $host;
+          proxy_set_header X-Real-IP $remote_addr;
+          proxy_set_header X-Forwarded-For $remote_addr;
+          proxy_set_header X-Forwarded-Proto $scheme;
+          ${extra}
+        '';
+      };
+    in
     {
       age.secrets.pocket-id-key.file = secrets + "/blaziken/pocket-id-key.age";
 
@@ -30,16 +43,8 @@ in
       services.nginx.virtualHosts."id.${domain}" = {
         forceSSL = true;
         useACMEHost = domain;
-        locations."/" = {
-          proxyPass = "http://127.0.0.1:${toString port}";
-          recommendedProxySettings = false;
-          extraConfig = ''
-            proxy_set_header Host $host;
-            proxy_set_header X-Real-IP $remote_addr;
-            proxy_set_header X-Forwarded-For $remote_addr;
-            proxy_set_header X-Forwarded-Proto $scheme;
-          '';
-        };
+        locations."/" = proxyLocation "";
+        locations."/api/" = proxyLocation "limit_req zone=auth burst=20 nodelay;";
         # Until the first user exists, this endpoint makes anyone who calls it an admin.
         locations."= /api/signup/setup".return = "404";
       };
