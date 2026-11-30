@@ -18,7 +18,7 @@ in
   };
 
   flake.modules.nixos.blaziken =
-    { lib, ... }:
+    { lib, pkgs, ... }:
     {
       imports = [
         nixos.server
@@ -42,6 +42,7 @@ in
       };
 
       boot = {
+        kernelPackages = pkgs.linuxPackages_latest;
         kernelParams = [ "panic=10" ];
 
         swraid = {
