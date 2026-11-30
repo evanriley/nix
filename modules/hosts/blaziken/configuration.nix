@@ -18,7 +18,7 @@ in
   };
 
   flake.modules.nixos.blaziken =
-    { pkgs, ... }:
+    { lib, ... }:
     {
       imports = [
         nixos.server
@@ -33,8 +33,15 @@ in
       nixpkgs.hostPlatform = "x86_64-linux";
       hardware.enableRedistributableFirmware = true;
 
+      nix = {
+        settings.auto-optimise-store = lib.mkForce false;
+        optimise = {
+          automatic = true;
+          dates = [ "weekly" ];
+        };
+      };
+
       boot = {
-        kernelPackages = pkgs.linuxPackages_latest;
         kernelParams = [ "panic=10" ];
 
         swraid = {

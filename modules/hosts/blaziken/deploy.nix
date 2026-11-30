@@ -221,6 +221,7 @@ in
           fi
 
           echo "deployed $label"
+          rm -rf -- "$state_snapshot"
           "$deploy_ping" ok < /dev/null || true
           settle_boot
         '';

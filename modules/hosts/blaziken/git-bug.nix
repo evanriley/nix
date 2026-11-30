@@ -31,11 +31,15 @@ in
         cd ${clone}
         # Detached so fetching into refs/heads is allowed.
         git checkout -q --detach
+        before="$(git for-each-ref | sha256sum)"
         git fetch -q --prune origin '+refs/heads/*:refs/heads/*'
+        after="$(git for-each-ref | sha256sum)"
         git checkout -q --detach refs/heads/main
         # go-git cannot read packs written by Gerrit's JGit receive path;
-        # consolidate them with the system git on every restart.
-        git repack -adq
+        # consolidate them when new objects arrive or multiple packs accumulate.
+        if [ "$before" != "$after" ] || [ "$(find .git/objects/pack -maxdepth 1 -name '*.pack' | wc -l)" -gt 1 ]; then
+          git repack -adq
+        fi
       '';
 
       safeDirectory = path: {
@@ -92,8 +96,10 @@ in
           startLimitIntervalSec = 300;
           startLimitBurst = 5;
           path = [
-            pkgs.git
+            pkgs.coreutils
+            pkgs.findutils
             pkgs.gawk
+            pkgs.git
           ];
           serviceConfig = {
             User = user;
@@ -182,7 +188,7 @@ in
         port = publicPort;
         extraArgs = " --read-only";
         restartSec = "1s";
-        runtimeMaxSec = "10min";
+        runtimeMaxSec = "1h";
         preStart = ''
           ${refreshClone publicClone}
           ${gitBug}/bin/git-bug pull origin
