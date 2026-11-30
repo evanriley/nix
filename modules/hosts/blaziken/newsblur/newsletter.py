@@ -13,7 +13,7 @@ EX_TEMPFAIL = 75
 TIMEOUT_SECONDS = 30
 HOST_HEADER = "haproxy"
 RECEIVE_URL = os.environ.get(
-    "NEWSBLUR_RECEIVE_URL", "http://127.0.0.1/newsletters/receive"
+    "NEWSBLUR_RECEIVE_URL", "http://127.0.0.1:8089/newsletters/receive"
 )
 
 

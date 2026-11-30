@@ -1,5 +1,5 @@
 from config.gunicorn_conf import *  # noqa: F403
 
-bind = "127.0.0.1:8000"
-workers = 3
+bind = "0.0.0.0:8000"
+workers = 2
 reload = False

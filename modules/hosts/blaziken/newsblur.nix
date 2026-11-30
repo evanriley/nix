@@ -21,6 +21,7 @@ in
         web = 8000;
         node = 8008;
         imageproxy = 8088;
+        newsletter = 8089;
       };
       elasticsearchId = 7741;
       mongoId = 7742;
@@ -41,7 +42,6 @@ in
         };
         patches = [
           ./newsblur/newsletters.patch
-          ./newsblur/node-loopback.patch
           ./newsblur/r2-storage.patch
           ./newsblur/senders.patch
           ./newsblur/subdomain.patch
@@ -61,15 +61,17 @@ in
       anthropicKeyFile = config.age.secrets.anthropic-key.path;
 
       hostNames = [
-        "newsblur_db_postgres"
-        "newsblur_db_mongo"
-        "newsblur_db_mongo_analytics"
         "newsblur_db_redis"
-        "newsblur_db_elasticsearch"
-        "node"
         "haproxy"
       ];
-      hostOptions = [ "--network=host" ] ++ map (name: "--add-host=${name}:${address}") hostNames;
+      bridgeOptions = [
+        "--network=newsblur"
+      ]
+      ++ map (name: "--add-host=${name}:10.89.10.1") hostNames;
+      afterNetwork = {
+        requires = [ "podman-network-newsblur.service" ];
+        after = [ "podman-network-newsblur.service" ];
+      };
 
       appEnvironment = {
         DOCKERBUILD = "True";
@@ -89,7 +91,7 @@ in
         environment = appEnvironment;
         environmentFiles = [ envFile ];
         volumes = appVolumes;
-        extraOptions = hostOptions;
+        extraOptions = bridgeOptions;
       };
 
       siteCommand = ''
@@ -104,7 +106,7 @@ in
       setup = pkgs.writeShellScript "newsblur-setup" ''
         exec ${podman} run --rm --replace --name=newsblur-setup \
           --user ${user} \
-          ${lib.escapeShellArgs hostOptions} \
+          ${lib.escapeShellArgs bridgeOptions} \
           ${lib.escapeShellArgs (lib.mapAttrsToList (name: value: "-e=${name}=${value}") appEnvironment)} \
           -e PATH=/venv/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${pkgs.terser}/bin \
           --env-file ${envFile} \
@@ -119,9 +121,9 @@ in
         (builtins.hashFile "sha256" config.age.secrets.newsblur-env.file)
         (builtins.hashFile "sha256" config.age.secrets.anthropic-key.file)
       ];
-      afterSetup = {
-        requires = [ "newsblur-setup.service" ];
-        after = [ "newsblur-setup.service" ];
+      afterSetup = afterNetwork // {
+        requires = [ "newsblur-setup.service" ] ++ afterNetwork.requires;
+        after = [ "newsblur-setup.service" ] ++ afterNetwork.after;
         restartTriggers = secretHashes;
       };
 
@@ -219,6 +221,7 @@ in
           relay_domains = [ newsletterDomain ];
           relay_recipient_maps = [ "pcre:${newsletterRecipients}" ];
           "${newsletterPipe}_destination_recipient_limit" = "1";
+          mynetworks = [ "10.89.10.0/24" ];
         };
         settings.master.${newsletterPipe} = {
           privileged = true;
@@ -245,15 +248,32 @@ in
         ];
       };
 
+      networking.firewall.interfaces.podman-nb = {
+        allowedTCPPorts = [
+          25
+          53
+          80
+          ports.redis
+        ];
+        allowedUDPPorts = [ 53 ];
+      };
+
       services.redis.servers.newsblur = {
         enable = true;
-        bind = address;
+        bind = null;
         port = ports.redis;
         databases = 16;
         appendOnly = false;
+        settings.protected-mode = "no";
       };
 
       boot.kernel.sysctl."vm.max_map_count" = 262144;
+
+      virtualisation.podman.autoPrune = {
+        enable = true;
+        dates = "weekly";
+        flags = [ "--all" ];
+      };
 
       virtualisation.oci-containers = {
         backend = "podman";
@@ -262,7 +282,7 @@ in
             image = "docker.io/library/mongo:4.0.28@sha256:f68f07e0c0ee86b1d848a30b27e5573e9c960748a02f7c288e28282297117644";
             cmd = [
               "--bind_ip"
-              address
+              "0.0.0.0"
               "--port"
               (toString ports.mongo)
               "--wiredTigerCacheSizeGB"
@@ -270,7 +290,9 @@ in
             ];
             volumes = [ "${stateDir}/mongo:/data/db" ];
             extraOptions = [
-              "--network=host"
+              "--network=newsblur"
+              "--network-alias=newsblur_db_mongo"
+              "--network-alias=newsblur_db_mongo_analytics"
               "--user=${toString mongoId}:${toString mongoId}"
             ];
           };
@@ -279,22 +301,27 @@ in
             environment = {
               "discovery.type" = "single-node";
               "xpack.security.enabled" = "false";
-              "network.host" = address;
+              "network.host" = "0.0.0.0";
               "cluster.routing.allocation.disk.threshold_enabled" = "false";
               ES_JAVA_OPTS = "-Xms1g -Xmx1g";
             };
             volumes = [ "${stateDir}/elasticsearch:/usr/share/elasticsearch/data" ];
             extraOptions = [
-              "--network=host"
+              "--network=newsblur"
+              "--network-alias=newsblur_db_elasticsearch"
               "--user=${toString elasticsearchId}:0"
             ];
           };
-          newsblur-web = app [
-            "gunicorn"
-            "-c"
-            "config/gunicorn_local.py"
-            "newsblur_web.wsgi:application"
-          ];
+          newsblur-web =
+            app [
+              "gunicorn"
+              "-c"
+              "config/gunicorn_local.py"
+              "newsblur_web.wsgi:application"
+            ]
+            // {
+              ports = [ "${address}:${toString ports.web}:${toString ports.web}" ];
+            };
           newsblur-celery = app [
             "celery"
             "worker"
@@ -304,7 +331,7 @@ in
             "-s"
             "/srv/newsblur/logs/celerybeat-schedule.db"
             "-c"
-            "4"
+            "2"
             "--loglevel=INFO"
           ];
           newsblur-node = {
@@ -324,19 +351,21 @@ in
               "${stateDir}/originals:/srv/originals"
             ];
             workdir = "/srv";
-            extraOptions = hostOptions;
+            ports = [ "${address}:${toString ports.node}:${toString ports.node}" ];
+            extraOptions = bridgeOptions ++ [ "--network-alias=node" ];
           };
           newsblur-imageproxy = {
             image = images.imageproxy;
             cmd = [
               "-addr"
-              "${address}:${toString ports.imageproxy}"
+              "0.0.0.0:${toString ports.imageproxy}"
               "-cache"
               "memory:200:4h"
             ];
             environmentFiles = [ envFile ];
+            ports = [ "${address}:${toString ports.imageproxy}:${toString ports.imageproxy}" ];
             extraOptions = [
-              "--network=host"
+              "--network=newsblur"
               "--user=65534:65534"
             ];
           };
@@ -344,11 +373,30 @@ in
       };
 
       systemd.services = {
+        podman-network-newsblur = {
+          description = "Create the Podman bridge network for NewsBlur";
+          wantedBy = [ "multi-user.target" ];
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+          };
+          script = ''
+            if ! ${podman} network exists newsblur; then
+              ${podman} network create \
+                --driver bridge \
+                --interface-name podman-nb \
+                --subnet 10.89.10.0/24 \
+                --gateway 10.89.10.1 \
+                newsblur
+            fi
+          '';
+        };
         newsblur-setup = {
           description = "Migrate the NewsBlur database and collect its static files";
           requires = [
             "postgresql.target"
             "redis-newsblur.service"
+            "podman-network-newsblur.service"
             "podman-newsblur-mongo.service"
             "podman-newsblur-elasticsearch.service"
           ];
@@ -356,6 +404,7 @@ in
             "network-online.target"
             "postgresql.target"
             "redis-newsblur.service"
+            "podman-network-newsblur.service"
             "podman-newsblur-mongo.service"
             "podman-newsblur-elasticsearch.service"
           ];
@@ -368,18 +417,24 @@ in
             TimeoutStartSec = "30min";
           };
         };
-        podman-newsblur-mongo.preStart = lib.mkBefore ''
-          ${chown} -R --from=999:999 ${toString mongoId}:${toString mongoId} ${stateDir}/mongo
-        '';
-        podman-newsblur-elasticsearch.preStart = lib.mkBefore ''
-          ${chown} -R --from=1000:0 ${toString elasticsearchId}:0 ${stateDir}/elasticsearch
-        '';
+        podman-newsblur-mongo = afterNetwork // {
+          preStart = lib.mkBefore ''
+            ${chown} -R --from=999:999 ${toString mongoId}:${toString mongoId} ${stateDir}/mongo
+          '';
+        };
+        podman-newsblur-elasticsearch = afterNetwork // {
+          preStart = lib.mkBefore ''
+            ${chown} -R --from=1000:0 ${toString elasticsearchId}:0 ${stateDir}/elasticsearch
+          '';
+        };
         podman-newsblur-web = afterSetup;
         podman-newsblur-celery = afterSetup;
         podman-newsblur-node = afterSetup;
-        podman-newsblur-imageproxy.restartTriggers = [
-          (builtins.hashFile "sha256" config.age.secrets.newsblur-env.file)
-        ];
+        podman-newsblur-imageproxy = afterNetwork // {
+          restartTriggers = [
+            (builtins.hashFile "sha256" config.age.secrets.newsblur-env.file)
+          ];
+        };
         newsblur-dump = {
           description = "Dump the NewsBlur databases for backup";
           serviceConfig = {
@@ -417,7 +472,7 @@ in
         "d ${stateDir}/elasticsearch 0750 ${toString elasticsearchId} 0 -"
         "d ${stateDir}/logs 0750 newsblur newsblur -"
         "d ${stateDir}/prom 0750 newsblur newsblur -"
-        "d ${stateDir}/originals 0750 newsblur newsblur -"
+        "d ${stateDir}/originals 0750 newsblur newsblur 30d"
         "d ${stateDir}/static 0755 newsblur newsblur -"
         "d ${dumpDirectory} 0700 root root -"
       ];
@@ -462,10 +517,11 @@ in
             "/original_page/" = proxy nodeUrl "limit_except GET { deny all; }";
             "/imageproxy/" = proxy "http://${address}:${toString ports.imageproxy}$newsblur_imageproxy_uri" "";
             "/rss_feeds/original_text_fetcher".return = "404";
-            "~ ^/newsletters/receive".return = "404";
-            "~ ^/(account|api|reader)/signup".return = "404";
-            "~ ^/signup/?$".return = "404";
-            "~ ^/(account|api)/social/".return = "404";
+            "~* ^/newsletters/receive".return = "404";
+            "~* ^/(account|api|reader)/login" = proxy webUrl "limit_req zone=auth burst=10 nodelay;";
+            "~* ^/(account|api|reader)/signup".return = "404";
+            "~* ^/signup/?$".return = "404";
+            "~* ^/(account|api)/social/".return = "404";
           };
         };
 
@@ -475,11 +531,10 @@ in
           listen = [
             {
               addr = address;
-              port = 80;
+              port = ports.newsletter;
             }
           ];
           locations = {
-            "/rss_feeds/original_text_fetcher" = proxy nodeUrl "";
             "= /newsletters/receive" = {
               proxyPass = webUrl;
               recommendedProxySettings = false;
@@ -488,6 +543,18 @@ in
                 proxy_set_header X-Forwarded-For $remote_addr;
               '';
             };
+            "/".return = "404";
+          };
+        };
+
+        virtualHosts.newsblur-haproxy = {
+          serverName = "haproxy";
+          extraConfig = ''
+            allow 10.89.10.0/24;
+            deny all;
+          '';
+          locations = {
+            "/rss_feeds/original_text_fetcher" = proxy nodeUrl "";
             "/".return = "404";
           };
         };
