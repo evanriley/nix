@@ -68,22 +68,28 @@ in
         };
       };
 
-      services.rspamd.locals."settings.conf".text = ''
-        loopback {
-          priority = high;
-          ip = [ "127.0.0.1", "::1" ];
-          apply {
-            actions {
-              reject = null;
-              "add header" = null;
-              "rewrite subject" = null;
-              greylist = null;
+      services.rspamd.locals = {
+        "options.inc".text = ''
+          task_timeout = 10s;
+        '';
+        "settings.conf".text = ''
+          loopback {
+            priority = high;
+            ip = [ "127.0.0.1", "::1" ];
+            apply {
+              actions {
+                reject = null;
+                "add header" = null;
+                "rewrite subject" = null;
+                greylist = null;
+              }
             }
           }
-        }
-      '';
+        '';
+      };
 
       services.postfix.settings.main = {
+        smtpd_sasl_auth_enable = lib.mkForce false;
         smtpd_relay_restrictions = lib.mkForce [
           "permit_sasl_authenticated"
           "reject_unauth_destination"
