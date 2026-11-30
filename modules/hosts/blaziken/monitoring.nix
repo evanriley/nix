@@ -333,7 +333,7 @@ in
 
           for mount in / /boot/efi; do
             if [ -e "$mount" ]; then
-              used_pct="$(df -P --output=pcent "$mount" | tail -n 1 | tr -dc '0-9')"
+              used_pct="$(df --output=pcent "$mount" | tail -n 1 | tr -dc '0-9')"
               if [ -n "$used_pct" ] && [ "$used_pct" -ge 85 ]; then
                 failures+=("$mount is ''${used_pct}% full")
               fi
