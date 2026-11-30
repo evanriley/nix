@@ -71,11 +71,10 @@ in
         listenAddress = "127.0.0.1:8082";
         builtinPlugins = [ "webhooks" ];
         plugins = [
-          (builtins.path {
+          (pkgs.fetchurl {
             name = "gerrit-oauth-provider.jar";
-            path = ./gerrit-oauth-provider.jar;
-            recursive = false;
-            sha256 = "sha256-j66C6GCLFeUGzC0rjO4aZ54/M7O5BJYJcZd+Y8lOdDk=";
+            url = "https://github.com/davido/gerrit-oauth-provider/releases/download/v3.15.0/oauth-discovery.jar";
+            hash = "sha256-j66C6GCLFeUGzC0rjO4aZ54/M7O5BJYJcZd+Y8lOdDk=";
           })
         ];
         settings = {
