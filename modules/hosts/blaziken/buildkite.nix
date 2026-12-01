@@ -224,7 +224,7 @@ in
       scapectlUpdate = pkgs.writeShellApplication {
         name = "scapectl-update";
         runtimeInputs = [
-          (pkgs.nix-update.override { nix = config.nix.package; })
+          pkgs.nix-update
           config.nix.package
         ];
         text = ''
