@@ -3,6 +3,10 @@ let
   inherit (config.meta) domain mailDomains user;
   primaryDomain = "evanriley.com";
   externalDomains = builtins.filter (d: d != domain) mailDomains;
+  icloudMxHosts = [
+    "mx01.mail.icloud.com"
+    "mx02.mail.icloud.com"
+  ];
   autoconfigPaths = [
     "/mail/config-v1.1.xml"
     "/.well-known/autoconfig/mail/config-v1.1.xml"
@@ -46,14 +50,32 @@ in
         </clientConfig>
       '';
 
-      mtaStsPolicy = pkgs.writeText "mta-sts.txt" ''
-        version: STSv1
-        mode: enforce
-        mx: ${fqdn}
-        max_age: 604800
-      '';
+      mtaStsPolicy =
+        {
+          mode,
+          mxHosts,
+          maxAgeSeconds,
+        }:
+        pkgs.writeText "mta-sts.txt" ''
+          version: STSv1
+          mode: ${mode}
+          ${lib.concatMapStrings (host: "mx: ${host}\n") mxHosts}max_age: ${toString maxAgeSeconds}
+        '';
+
+      blazikenPolicy = mtaStsPolicy {
+        mode = "enforce";
+        mxHosts = [ fqdn ];
+        maxAgeSeconds = 604800;
+      };
+
+      icloudMigrationPolicy = mtaStsPolicy {
+        mode = "testing";
+        mxHosts = [ fqdn ] ++ icloudMxHosts;
+        maxAgeSeconds = 86400;
+      };
 
       discoveryLocations =
+        policy:
         lib.listToAttrs (
           map (
             path:
@@ -65,7 +87,7 @@ in
         )
         // {
           "= /.well-known/mta-sts.txt" = {
-            alias = mtaStsPolicy;
+            alias = policy;
             extraConfig = "default_type text/plain;";
           };
         };
@@ -76,7 +98,7 @@ in
           forceSSL = true;
           useACMEHost = domain;
           serverAliases = [ "mta-sts.${domain}" ];
-          locations = discoveryLocations;
+          locations = discoveryLocations blazikenPolicy;
         };
 
         "autoconfig.${primaryDomain}" = {
@@ -85,7 +107,7 @@ in
           serverAliases =
             map (d: "autoconfig.${d}") (builtins.filter (d: d != primaryDomain) externalDomains)
             ++ map (d: "mta-sts.${d}") externalDomains;
-          locations = discoveryLocations;
+          locations = discoveryLocations icloudMigrationPolicy;
         };
       };
     };
