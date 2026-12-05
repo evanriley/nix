@@ -28,6 +28,7 @@ in
     }:
     let
       isLinux = pkgs.stdenv.hostPlatform.isLinux;
+      icloudUser = "evancriley@icloud.com";
       mailLock = "\${XDG_RUNTIME_DIR:-$HOME/.cache}/mail-sync.lock";
       mailSync = pkgs.writeShellApplication {
         name = "mail-sync";
@@ -59,14 +60,14 @@ in
       };
       goimapnotifyConfig = pkgs.writeText "goimapnotify.yaml" ''
         configurations:
-          - host: mail.pis.fyi
+          - host: imap.mail.me.com
             port: 993
             tls: true
             tlsOptions:
               rejectUnauthorized: true
               starttls: false
-            username: evan@evanriley.com
-            passwordCMD: 'cat /run/agenix/mail-evan'
+            username: ${icloudUser}
+            passwordCMD: 'cat /run/agenix/icloud-mail'
             boxes:
               - mailbox: INBOX
                 onNewMail: '${lib.getExe mailSync}'
@@ -81,17 +82,24 @@ in
           primary = true;
           address = "evan@evanriley.com";
           realName = user.fullName;
-          userName = "evan@evanriley.com";
-          passwordCommand = "cat /run/agenix/mail-evan";
+          userName = icloudUser;
+          passwordCommand = "cat /run/agenix/icloud-mail";
+          folders = {
+            sent = "Sent Messages";
+            trash = "Deleted Messages";
+          };
           imap = {
-            host = "mail.pis.fyi";
+            host = "imap.mail.me.com";
             port = 993;
             tls.enable = true;
           };
           smtp = {
-            host = "mail.pis.fyi";
-            port = 465;
-            tls.enable = true;
+            host = "smtp.mail.me.com";
+            port = 587;
+            tls = {
+              enable = true;
+              useStartTls = true;
+            };
           };
           mbsync = {
             enable = true;
@@ -111,7 +119,7 @@ in
               check-mail-cmd = lib.getExe mailSync;
               check-mail-interval = 5;
               # Without this, :delete hard-deletes instead of moving to Trash.
-              trash = "Trash";
+              trash = "Deleted Messages";
             };
           };
         };

@@ -1,11 +1,9 @@
 { config, inputs, ... }:
 let
   inherit (config.meta)
-    domain
     user
     repoDir
     location
-    secrets
     ;
 in
 {
@@ -22,12 +20,6 @@ in
       security.pam.services.login = {
         u2fAuth = true;
         rules.auth.u2f.order = 13500;
-      };
-
-      age.secrets.rustical-noctalia = {
-        file = secrets + "/${config.networking.hostName}/rustical-noctalia.age";
-        owner = user.name;
-        mode = "0400";
       };
 
       services.displayManager.noctalia-greeter = {
@@ -266,15 +258,14 @@ in
 
           calendar = {
             enabled = true;
-            account.rustical = {
+            account.icloud = {
               type = "caldav";
-              name = "RustiCal";
-              provider = "custom";
-              server_url = "https://dav.${domain}/caldav/";
-              username = user.name;
+              name = "iCloud";
+              provider = "icloud";
+              username = "evancriley@icloud.com";
               calendars = [ ];
               credential_source = "file";
-              password_file = "/run/agenix/rustical-noctalia";
+              password_file = "/run/agenix/icloud-mail";
             };
           };
 
