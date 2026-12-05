@@ -297,7 +297,6 @@ pair (`disko.nix`) with GRUB on both. It imports `nixos.server` and
 | git-bug web UI behind Anubis, Pocket ID login | `bugs-edit.pis.fyi` | `git-bug.nix` |
 | Pocket ID (OIDC provider) | `id.pis.fyi` | `pocket-id.nix` |
 | NewsBlur RSS reader, newsletters | `news.pis.fyi` | `newsblur.nix` |
-| RusTiCal CalDAV/CardDAV, Pocket ID login | `dav.pis.fyi` | `rustical.nix` |
 | KOReader sync (crosspoint-sync), Hardcover connector | `kosync.pis.fyi` | `kosync.nix` |
 | Change short links | `cl.pis.fyi/<n>` | `gerrit.nix` |
 | Bug short links | `b.pis.fyi/<id>` | `git-bug.nix` |
@@ -677,26 +676,6 @@ Before each run, `pocket-id-sqlite-backup.service` writes a consistent copy of
    ```
 
 3. Start Pocket ID: `sudo systemctl start pocket-id`.
-
-### RusTiCal
-
-blaziken backs up `/var/lib/private/rustical` live, except for the database
-files. Before each run, `rustical-sqlite-backup.service` writes a consistent
-copy of `db.sqlite3` to `backup.sqlite3`.
-
-1. Stop RusTiCal: `sudo systemctl stop rustical`.
-2. Extract the state directory and replace the database with the backup copy.
-   `mv` keeps the owner that the archive stored for `backup.sqlite3`, which
-   is the service's dynamic user; systemd fixes the ownership of the directory
-   when the service starts.
-
-   ```sh
-   sudo borgmatic extract --archive latest --path var/lib/private/rustical --destination /
-   sudo rm -f /var/lib/private/rustical/db.sqlite3-wal /var/lib/private/rustical/db.sqlite3-shm
-   sudo mv /var/lib/private/rustical/backup.sqlite3 /var/lib/private/rustical/db.sqlite3
-   ```
-
-3. Start RusTiCal: `sudo systemctl start rustical`.
 
 ### crosspoint-sync
 

@@ -15,7 +15,6 @@ let
     "oauth2-proxy.service"
     "oauth2-proxy-rspamd.service"
     "pocket-id.service"
-    "rustical.service"
     "crosspoint-sync.service"
     "phpfpm-roundcube.service"
     "ci-trigger.service"
@@ -86,10 +85,6 @@ let
     }
     {
       url = "news.${domain}";
-      expect = 200;
-    }
-    {
-      url = "dav.${domain}/frontend/login";
       expect = 200;
     }
     {

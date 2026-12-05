@@ -14,7 +14,6 @@ in
       ping = config.age.secrets.healthchecks-ping.path;
       pocketIdDirectory = config.services.pocket-id.dataDir;
       crosspointSyncDirectory = "/var/lib/private/crosspoint-sync";
-      rusticalDirectory = "/var/lib/private/rustical";
       bundleDirectory = "/var/backup/gerrit";
       sqlite3 = lib.getExe' pkgs.sqlite "sqlite3";
       dynamicUser = name: {
@@ -35,10 +34,6 @@ in
         crosspoint-sync = {
           database = "/var/lib/crosspoint-sync/crosspoint.db";
           serviceConfig = dynamicUser "crosspoint-sync";
-        };
-        rustical = {
-          database = "/var/lib/rustical/db.sqlite3";
-          serviceConfig = dynamicUser "rustical";
         };
       };
       bundleRepositories = pkgs.writeShellScript "bundle-gerrit-repositories" ''
@@ -69,12 +64,10 @@ in
           "/var/backup"
           pocketIdDirectory
           crosspointSyncDirectory
-          rusticalDirectory
         ];
         exclude_patterns = [
           "sh:${pocketIdDirectory}/data/pocket-id.db*"
           "sh:${crosspointSyncDirectory}/crosspoint.db*"
-          "sh:${rusticalDirectory}/db.sqlite3*"
         ];
         commands = [
           {

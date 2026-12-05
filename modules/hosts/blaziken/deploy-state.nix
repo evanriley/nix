@@ -12,12 +12,6 @@
       deployState.enforce = true;
 
       deployState.entries = {
-        rustical = {
-          key = [ "${config.services.rustical.package}" ];
-          units = [ "rustical.service" ];
-          paths = [ "/var/lib/private/rustical" ];
-        };
-
         pocket-id = {
           key = [ "${config.services.pocket-id.package}" ];
           units = [ "pocket-id.service" ];

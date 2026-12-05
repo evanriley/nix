@@ -10,13 +10,11 @@ in
   flake.modules.nixos.mail.age.secrets = {
     mail-evan = secret "mail-evan";
     icloud-mail = secret "icloud-mail";
-    rustical-authinfo = secret "rustical-authinfo";
   };
 
   flake.modules.darwin.mail.age.secrets = {
     mail-evan = secret "mail-evan";
     icloud-mail = secret "icloud-mail";
-    rustical-authinfo = secret "rustical-authinfo";
   };
 
   flake.modules.homeManager.mail =
