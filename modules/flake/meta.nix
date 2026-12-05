@@ -10,13 +10,7 @@ in
 
   config.meta = {
     inherit domain;
-    mailDomains = [
-      domain
-      "evanriley.com"
-      "evanriley.dev"
-      "evanriley.me"
-      "evanriley.net"
-    ];
+    mailDomains = [ domain ];
     user = {
       name = "evan";
       fullName = "Evan Riley";

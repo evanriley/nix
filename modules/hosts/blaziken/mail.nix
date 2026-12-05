@@ -58,14 +58,15 @@ in
         };
         accounts."${user.email}" = {
           hashedPasswordFile = config.age.secrets.mail-evan-hash.path;
-          aliases = map (d: "@${d}") domains;
         };
-        forwards = {
-          "postmaster@${domain}" = user.email;
-          "abuse@${domain}" = user.email;
-          "gerrit@${domain}" = user.email;
-          "news@${domain}" = user.email;
-        };
+        forwards = lib.genAttrs (map (name: "${name}@${domain}") [
+          "postmaster"
+          "abuse"
+          "gerrit"
+          "news"
+          "dmarc"
+          "tlsrpt"
+        ]) (_: user.email);
       };
 
       services.rspamd.locals = {
@@ -90,8 +91,14 @@ in
 
       services.postfix.settings.main = {
         smtpd_sasl_auth_enable = lib.mkForce false;
+        smtpd_restriction_classes = [ "owner_relay" ];
+        owner_relay = [
+          "permit_mynetworks"
+          "reject"
+        ];
         smtpd_relay_restrictions = lib.mkForce [
           "permit_sasl_authenticated"
+          "check_recipient_access inline:{${user.email}=owner_relay}"
           "reject_unauth_destination"
         ];
         mynetworks = [

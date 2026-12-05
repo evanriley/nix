@@ -1,8 +1,12 @@
 { config, ... }:
 let
   inherit (config.meta) domain mailDomains user;
-  primaryDomain = "evanriley.com";
-  externalDomains = builtins.filter (d: d != domain) mailDomains;
+  icloudDomains = [
+    "evanriley.com"
+    "evanriley.dev"
+    "evanriley.me"
+    "evanriley.net"
+  ];
   icloudMxHosts = [
     "mx01.mail.icloud.com"
     "mx02.mail.icloud.com"
@@ -28,7 +32,7 @@ in
       autoconfig = pkgs.writeText "config-v1.1.xml" ''
         <?xml version="1.0" encoding="UTF-8"?>
         <clientConfig version="1.1">
-          <emailProvider id="${primaryDomain}">
+          <emailProvider id="${domain}">
         ${domainElements}
             <displayName>${user.fullName} mail</displayName>
             <displayShortName>${user.fullName}</displayShortName>
@@ -101,13 +105,14 @@ in
           locations = discoveryLocations blazikenPolicy;
         };
 
-        "autoconfig.${primaryDomain}" = {
+        "mta-sts.${builtins.head icloudDomains}" = {
           forceSSL = true;
           enableACME = true;
-          serverAliases =
-            map (d: "autoconfig.${d}") (builtins.filter (d: d != primaryDomain) externalDomains)
-            ++ map (d: "mta-sts.${d}") externalDomains;
-          locations = discoveryLocations icloudMigrationPolicy;
+          serverAliases = map (d: "mta-sts.${d}") (builtins.tail icloudDomains);
+          locations."= /.well-known/mta-sts.txt" = {
+            alias = icloudMigrationPolicy;
+            extraConfig = "default_type text/plain;";
+          };
         };
       };
     };

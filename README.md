@@ -305,7 +305,7 @@ pair (`disko.nix`) with GRUB on both. It imports `nixos.server` and
 | Mail (Postfix, Dovecot, rspamd, ManageSieve) | `mail.pis.fyi` | `mail.nix` |
 | Roundcube webmail | `mail.pis.fyi` | `roundcube.nix` |
 | rspamd web UI, Pocket ID login | `rspamd.pis.fyi` | `rspamd-ui.nix` |
-| Autoconfig and MTA-STS policies | `autoconfig.*`, `mta-sts.*` | `mail-discovery.nix` |
+| Autoconfig and MTA-STS policies | `autoconfig.pis.fyi`, `mta-sts.*` | `mail-discovery.nix` |
 | fail2ban jails (mail, Roundcube, kosync) | host | `fail2ban.nix` |
 | Buildkite agents (two) | queue `blaziken` | `buildkite.nix` |
 | Gerrit-to-Buildkite webhook | local | `ci-trigger.nix` |
@@ -319,32 +319,36 @@ pair (`disko.nix`) with GRUB on both. It imports `nixos.server` and
 
 `mail.nix` runs simple-nixos-mailserver (Postfix, Dovecot with full-text search
 and ManageSieve, and rspamd) on `mail.pis.fyi`, with Roundcube webmail
-(`roundcube.nix`) on the same hostname. It serves `pis.fyi`, `evanriley.com`,
-`evanriley.dev`, `evanriley.me` and `evanriley.net`:
+(`roundcube.nix`) on the same hostname. It serves `pis.fyi`; `evanriley.com`,
+`evanriley.dev`, `evanriley.me` and `evanriley.net` are on iCloud Mail.
 
-- `evan@evanriley.com` holds the mailbox and catch-all aliases across all five
-  domains; `postmaster@`, `abuse@`, `gerrit@` and `news@pis.fyi` forward there.
+- `postmaster@`, `abuse@`, `gerrit@`, `news@`, `dmarc@` and `tlsrpt@pis.fyi`
+  forward to `evan@evanriley.com` on iCloud, with SRS. Other `pis.fyi`
+  addresses are rejected.
+- The `evan@evanriley.com` Dovecot mailbox holds the mail from before the move
+  to iCloud and receives no new mail.
 - Local mail (`gerrit@pis.fyi` and NewsBlur on the `podman-nb` bridge) submits
-  through Postfix on port 25. SASL authentication is disabled on port 25 and
-  enabled only on port 465 (`submissions`), with IMAP on port 993 and
-  ManageSieve on port 4190.
+  through Postfix on port 25 and may relay only to `evan@evanriley.com`. SASL
+  authentication is disabled on port 25 and enabled only on port 465
+  (`submissions`), with IMAP on port 993 and ManageSieve on port 4190.
 - `newsletters.news.pis.fyi` delivers incoming newsletters to NewsBlur over a
   Postfix pipe transport (`newsblur-newsletter`).
 - `mail-discovery.nix` serves Mozilla autoconfig XML and `mta-sts.txt` (`mode:
-  enforce`, `max_age: 604800`) for every mail domain.
+  enforce`, `max_age: 604800`) for `pis.fyi`, and an `mta-sts.txt` in `mode:
+  testing` listing `mail.pis.fyi` and the iCloud MX hosts for the
+  `evanriley.*` domains.
 
-Cloudflare DNS records across the mail domains (all DNS-only):
+Cloudflare DNS records for `pis.fyi` (all DNS-only):
 
 - `A`/`AAAA` for `pis.fyi`, `*.pis.fyi` and `mail.pis.fyi`: `147.135.1.187` and
   `2604:2dc0:100:bb::1`.
-- `MX` for each domain (and `newsletters.news.pis.fyi`): `10 mail.pis.fyi`.
-- `TXT` for `pis.fyi`: `v=spf1 mx -all`; for the `evanriley.*` domains:
-  `v=spf1 a:mail.pis.fyi -all`.
-- `TXT` for `_dmarc`: `v=DMARC1; p=quarantine; rua=mailto:dmarc@<domain>`.
-- `TXT` for `mail._domainkey`: the contents of `/var/dkim/<domain>.mail.txt`,
+- `MX` for `pis.fyi` and `newsletters.news.pis.fyi`: `10 mail.pis.fyi`.
+- `TXT` for `pis.fyi`: `v=spf1 mx -all`.
+- `TXT` for `_dmarc`: `v=DMARC1; p=quarantine; rua=mailto:dmarc@pis.fyi`.
+- `TXT` for `mail._domainkey`: the contents of `/var/dkim/pis.fyi.mail.txt`,
   with the quoted `p=` chunks joined and the quotes and spaces removed.
 - `TXT` for `_mta-sts`: `v=STSv1; id=20261103`.
-- `TXT` for `_smtp._tls`: `v=TLSRPTv1; rua=mailto:tlsrpt@<domain>`.
+- `TXT` for `_smtp._tls`: `v=TLSRPTv1; rua=mailto:tlsrpt@pis.fyi`.
 - PTR for both addresses, set in the OVH panel: `mail.pis.fyi`.
 
 DKIM keys are generated at activation; `/var/dkim` and `/var/vmail` are in the
