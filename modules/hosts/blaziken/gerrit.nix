@@ -99,6 +99,7 @@ in
           };
           sendemail = {
             enable = true;
+            from = "\${user} via Gerrit <gerrit@${domain}>";
             smtpServer = "127.0.0.1";
             smtpServerPort = 25;
           };
