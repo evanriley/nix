@@ -19,7 +19,6 @@ in
         base
         nextdns
         backup
-        omniwm
         remote
       ];
 
@@ -172,7 +171,7 @@ in
         workstation
         ghostty
         syncthing
-        omniwm
+        rift
         remote
       ];
 
