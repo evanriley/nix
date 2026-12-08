@@ -22,7 +22,6 @@ in
   flake.modules.homeManager.workstation.imports = with homeManager; [
     cli
     firefox
-    discord
     mpv
     bitwarden
     yubikey
@@ -32,6 +31,7 @@ in
 
   flake.modules.homeManager.desktop.imports = with homeManager; [
     workstation
+    discord
     session
     umbriel
     noctalia

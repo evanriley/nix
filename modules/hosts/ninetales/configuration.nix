@@ -40,6 +40,7 @@ in
         enable = true;
         casks = [
           "calibre"
+          "discord"
           "firefox"
           "helium-browser"
           "iina"
