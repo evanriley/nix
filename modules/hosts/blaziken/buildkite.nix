@@ -358,6 +358,7 @@ in
 
           run_update helium ${lib.getExe inputs.self.packages.x86_64-linux.helium-update} nix/modules/packages/helium.json
           run_update node-types ${lib.getExe inputs.self.packages.x86_64-linux.pin-update} nix/modules/programs/node-types.json
+          run_update rift ${lib.getExe inputs.self.packages.x86_64-linux.pin-update} nix/modules/packages/rift.json
           run_update tradeskillmaster ${lib.getExe inputs.self.packages.x86_64-linux.pin-update} nix/modules/programs/tradeskillmaster.json
           run_update wagoapp ${lib.getExe inputs.self.packages.x86_64-linux.pin-update} nix/modules/programs/wagoapp.json
           run_update scapectl ${lib.getExe scapectlUpdate}
