@@ -506,6 +506,7 @@ in
           pkgs.cachix
           pkgs.josh
           pkgs.lixPackageSets.stable.nix-eval-jobs
+          pkgs.util-linux
           config.nix.package
           pkgs.coreutils
         ];
