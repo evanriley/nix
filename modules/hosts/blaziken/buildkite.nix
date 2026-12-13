@@ -159,8 +159,8 @@ in
         '';
       };
 
-      nightlyBuild = pkgs.writeShellApplication {
-        name = "ci-nightly";
+      weeklyBuild = pkgs.writeShellApplication {
+        name = "ci-weekly";
         runtimeInputs = [
           pkgs.coreutils
           pkgs.curl
@@ -179,32 +179,32 @@ in
 
           if ! refs=$(GIT_SSH_COMMAND="${gerritSsh}" git ls-remote \
             ssh://buildkite@git.${domain}:29418/maybe refs/heads/main); then
-            echo "reading refs/heads/main from Gerrit failed; the nightly build needs main's commit. Check gerrit-ci-key and git.${domain}:29418, then start ci-nightly.service again" >&2
+            echo "reading refs/heads/main from Gerrit failed; the weekly build needs main's commit. Check gerrit-ci-key and git.${domain}:29418, then start ci-weekly.service again" >&2
             exit 1
           fi
           commit=$(cut -f1 <<<"$refs")
           if ! [[ $commit =~ ^[0-9a-f]{40}$ ]]; then
-            echo "Gerrit returned '$commit' for refs/heads/main, expected a full 40-character sha. Check that refs/heads/main exists in the maybe project, then start ci-nightly.service again" >&2
+            echo "Gerrit returned '$commit' for refs/heads/main, expected a full 40-character sha. Check that refs/heads/main exists in the maybe project, then start ci-weekly.service again" >&2
             exit 1
           fi
 
           body=$(jq -n --arg commit "$commit" \
-            '{commit: $commit, branch: "main", message: "nightly \($commit[:12])", env: {CI_FULL: "1"}}')
+            '{commit: $commit, branch: "main", message: "weekly \($commit[:12])", env: {CI_FULL: "1"}}')
           if ! build=$(buildkite -X POST -H 'Content-Type: application/json' --data-binary "$body" "$builds_url"); then
-            echo "creating a nightly build of $commit through the Buildkite REST API failed. Check buildkite-rest-token and api.buildkite.com, then start ci-nightly.service again" >&2
+            echo "creating a weekly build of $commit through the Buildkite REST API failed. Check buildkite-rest-token and api.buildkite.com, then start ci-weekly.service again" >&2
             exit 1
           fi
           number=$(jq -r '.number // ""' <<<"$build")
           if ! [[ $number =~ ^[0-9]+$ ]]; then
-            echo "Buildkite answered the build request for $commit with build number '$number', expected a number. Check the pipeline's builds on buildkite.com before starting ci-nightly.service again" >&2
+            echo "Buildkite answered the build request for $commit with build number '$number', expected a number. Check the pipeline's builds on buildkite.com before starting ci-weekly.service again" >&2
             exit 1
           fi
-          echo "started nightly build $number of $commit: $(jq -r '.web_url' <<<"$build")"
+          echo "started weekly build $number of $commit: $(jq -r '.web_url' <<<"$build")"
 
           while true; do
             sleep "$poll_seconds"
             if ! build=$(buildkite --retry 3 "$builds_url/$number"); then
-              echo "fetching nightly build $number from the Buildkite REST API failed; the build may still be running. Check buildkite-rest-token and api.buildkite.com, then read the build on buildkite.com" >&2
+              echo "fetching weekly build $number from the Buildkite REST API failed; the build may still be running. Check buildkite-rest-token and api.buildkite.com, then read the build on buildkite.com" >&2
               exit 1
             fi
             [ -z "$(jq -r '.finished_at // ""' <<<"$build")" ] || break
@@ -212,10 +212,10 @@ in
 
           state=$(jq -r '.state' <<<"$build")
           if [ "$state" = passed ]; then
-            echo "nightly build $number of $commit passed"
+            echo "weekly build $number of $commit passed"
             exit 0
           fi
-          echo "nightly build $number of $commit finished $state, expected passed. Failed jobs:" >&2
+          echo "weekly build $number of $commit finished $state, expected passed. Failed jobs:" >&2
           jq -r '.jobs[] | select(.retried != true and (.state | IN("failed", "canceled", "timed_out", "expired", "broken"))) | "  \(.name // .id): \(.state)"' <<<"$build" >&2
           exit 1
         '';
@@ -568,8 +568,8 @@ in
           };
         }
         {
-          ci-nightly = {
-            description = "Run a full Buildkite build of Gerrit main";
+          ci-weekly = {
+            description = "Run a weekly full Buildkite build of Gerrit main";
             wants = [ "network-online.target" ];
             after = [
               "network-online.target"
@@ -580,7 +580,7 @@ in
               User = mainAgent;
               Group = mainAgent;
               ExecStartPre = lib.getExe waitForGerrit;
-              ExecStart = "${nightlyBuild}/bin/ci-nightly";
+              ExecStart = "${weeklyBuild}/bin/ci-weekly";
               TimeoutStartSec = "6h";
             };
           };
@@ -611,7 +611,7 @@ in
         }
       ];
 
-      systemd.timers.ci-nightly = {
+      systemd.timers.ci-weekly = {
         wantedBy = [ "timers.target" ];
         timerConfig = {
           OnCalendar = "Sun *-*-* 03:00";

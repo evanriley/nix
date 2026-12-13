@@ -213,7 +213,7 @@ in
           while read -r unit _; do
             case "$unit" in
               nix-daemon@*.service) ;;
-              blaziken-deploy.service | ci-nightly.service | ci-flake-update.service)
+              blaziken-deploy.service | ci-weekly.service | ci-flake-update.service)
                 if [ "$deploy" = false ]; then
                   failures+=("failed unit: $unit")
                 fi
