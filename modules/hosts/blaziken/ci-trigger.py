@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import threading
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import NamedTuple
@@ -29,15 +30,23 @@ class SubmittableChange(NamedTuple):
     patchset: int
 
 
-def trigger(commit: str, branch: str, message: str, env: dict) -> str:
+def read_token() -> str:
+    if TOKEN_PATH is None:
+        raise ValueError("BUILDKITE_REST_TOKEN_PATH is unset")
+    with open(TOKEN_PATH) as f:
+        return f.read().strip()
+
+
+def trigger(
+    commit: str, branch: str, message: str, env: dict[str, object]
+) -> str:
     body = {
         "commit": commit,
         "branch": branch,
         "message": message,
         "env": env,
     }
-    with open(TOKEN_PATH) as f:
-        token = f.read().strip()
+    token = read_token()
     req = urllib.request.Request(
         API,
         data=json.dumps(body).encode(),
@@ -51,6 +60,59 @@ def trigger(commit: str, branch: str, message: str, env: dict) -> str:
         build = json.load(resp)
     print(f"triggered build {build['number']} for {message}", flush=True)
     return build["web_url"]
+
+
+def cancel_superseded_main_builds() -> None:
+    try:
+        token = read_token()
+        list_url = f"{API}?branch=main&state[]=scheduled&state[]=running"
+        req = urllib.request.Request(
+            list_url,
+            headers={"Authorization": "Bearer " + token},
+            method="GET",
+        )
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            builds = json.load(resp)
+        if not isinstance(builds, list):
+            raise TypeError(f"expected JSON list of builds, got {builds!r}")
+    except (OSError, TypeError, ValueError, urllib.error.URLError) as error:
+        print(
+            f"listing in-flight main builds to cancel failed: {error!r}",
+            file=sys.stderr,
+            flush=True,
+        )
+        return
+
+    for build in builds:
+        if not isinstance(build, dict):
+            continue
+        number = build.get("number")
+        env = build.get("env")
+        if (
+            not isinstance(number, int)
+            or isinstance(number, bool)
+            or not isinstance(env, dict)
+        ):
+            continue
+        if env.get("GERRIT_MERGE") != "1" or env.get("CI_FULL") == "1":
+            continue
+        cancel_req = urllib.request.Request(
+            f"{API}/{number}/cancel",
+            data=b"",
+            headers={"Authorization": "Bearer " + token},
+            method="PUT",
+        )
+        try:
+            with urllib.request.urlopen(cancel_req, timeout=30):
+                pass
+        except (OSError, urllib.error.URLError) as error:
+            print(
+                f"canceling superseded main build {number} failed: {error!r}",
+                file=sys.stderr,
+                flush=True,
+            )
+        else:
+            print(f"canceled superseded main build {number}", flush=True)
 
 
 def gerrit(
@@ -267,6 +329,7 @@ class Handler(BaseHTTPRequestHandler):
                 # base would see no changes; diff against the previous tip.
                 env["BUILDKITE_GIT_DIFF_BASE"] = old
             try:
+                cancel_superseded_main_builds()
                 trigger(sha, "main", f"{sha[:12]} on main", env)
             finally:
                 sweep_autosubmit()

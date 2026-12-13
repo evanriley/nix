@@ -1,8 +1,26 @@
-{ config, ... }:
+{ config, inputs, ... }:
 let
   inherit (config.meta) gerritKnownHosts domain;
 in
 {
+  perSystem =
+    { pkgs, system, ... }:
+    inputs.nixpkgs.lib.optionalAttrs (system == "x86_64-linux") {
+      checks.ci-trigger =
+        pkgs.runCommand "ci-trigger-test"
+          {
+            nativeBuildInputs = [
+              (pkgs.python3.withPackages (python: [ python.pytest ]))
+            ];
+          }
+          ''
+            cp ${./ci-trigger.py} ci_trigger.py
+            cp ${./ci-trigger-test.py} test_ci_trigger.py
+            python -m pytest -p no:cacheprovider -v
+            touch $out
+          '';
+    };
+
   flake.modules.nixos.blaziken =
     { config, pkgs, ... }:
     let
