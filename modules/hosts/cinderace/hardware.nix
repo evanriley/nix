@@ -1,7 +1,7 @@
 { inputs, ... }:
 {
   flake.modules.nixos.cinderace =
-    { modulesPath, ... }:
+    { modulesPath, pkgs, ... }:
     let
       ext4 = uuid: {
         device = "/dev/disk/by-uuid/${uuid}";
@@ -26,6 +26,18 @@
       nixpkgs.hostPlatform = "x86_64-linux";
 
       hardware.enableRedistributableFirmware = true;
+      # linux-firmware ships only the MT7927 Wi-Fi blobs; drop once upstream
+      # linux-firmware merges MR !946 (BT_RAM_CODE_MT6639_2_1_hdr.bin).
+      hardware.firmware = [
+        (pkgs.runCommand "mt7927-bt-firmware" { } ''
+          install -Dm644 ${
+            pkgs.fetchurl {
+              url = "https://gitlab.com/jetm/linux-firmware/-/raw/77ad2a92acf2ac3e5ea47432b43d925ff99db909/mediatek/mt7927/BT_RAM_CODE_MT6639_2_1_hdr.bin";
+              hash = "sha256-ZpxcmaDFnIXBKF09G4sxkVwtMTQaIkT07dy/1g/7vHY=";
+            }
+          } "$out/lib/firmware/mediatek/mt7927/BT_RAM_CODE_MT6639_2_1_hdr.bin"
+        '')
+      ];
       # Plymouth needs amdgpu in the initrd to draw at the panel's native mode.
       hardware.amdgpu.initrd.enable = true;
 
