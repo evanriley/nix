@@ -82,8 +82,6 @@ in
             ConditionPathExists = "${craftplanDir}/gold/__main__.py";
             OnSuccess = [
               "craftplan-alerts.service"
-              "craftplan-postqueue.service"
-              "craftplan-route.service"
               "craftplan-track-record.service"
             ];
             StartLimitIntervalSec = "30min";
@@ -201,48 +199,6 @@ in
           };
         };
 
-        systemd.user.services.craftplan-postqueue = {
-          Unit = {
-            Description = "Write the craftplan auction house post queue";
-            ConditionPathExists = "${craftplanDir}/gold/postqueue.py";
-          };
-          Service = {
-            Type = "oneshot";
-            WorkingDirectory = craftplanDir;
-            ExecStart = "${pkgs.python314}/bin/python3 -m gold postqueue";
-            Nice = 19;
-            IOSchedulingClass = "idle";
-          };
-        };
-
-        systemd.user.services.craftplan-postqueue-refresh = {
-          Unit = {
-            Description = "Rewrite the craftplan post queue when its inputs change";
-            ConditionPathExists = "${craftplanDir}/gold/postqueue.py";
-          };
-          Service = {
-            Type = "oneshot";
-            WorkingDirectory = craftplanDir;
-            ExecStart = "${pkgs.python314}/bin/python3 -m gold postqueue --if-changed";
-            Nice = 19;
-            IOSchedulingClass = "idle";
-          };
-        };
-
-        systemd.user.services.craftplan-route = {
-          Unit = {
-            Description = "Rewrite the craftplan in-game gathering routes when they change";
-            ConditionPathExists = "${craftplanDir}/gold/routefile.py";
-          };
-          Service = {
-            Type = "oneshot";
-            WorkingDirectory = craftplanDir;
-            ExecStart = "${pkgs.python314}/bin/python3 -m gold route --if-changed";
-            Nice = 19;
-            IOSchedulingClass = "idle";
-          };
-        };
-
         systemd.user.services.craftplan-track-record = {
           Unit = {
             Description = "Log the craftplan Today recommendations";
@@ -293,18 +249,6 @@ in
             OnCalendar = "*:35";
             Persistent = true;
           };
-          Install.WantedBy = [ "timers.target" ];
-        };
-
-        systemd.user.timers.craftplan-route = {
-          Unit.Description = "Check the craftplan gathering routes every 5 minutes";
-          Timer.OnCalendar = "*:0/5";
-          Install.WantedBy = [ "timers.target" ];
-        };
-
-        systemd.user.timers.craftplan-postqueue-refresh = {
-          Unit.Description = "Check the craftplan post queue inputs every 5 minutes";
-          Timer.OnCalendar = "*:0/5";
           Install.WantedBy = [ "timers.target" ];
         };
 
