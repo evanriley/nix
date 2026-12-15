@@ -1,19 +1,20 @@
-{ config, ... }:
+{ config, lib, ... }:
 let
   inherit (config.meta) user secrets;
   borgbaseHostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGU0mISTyHBw9tBs6SuhSq8tvNM8m9eifQxM+88TowPO";
-  repos = {
-    cinderace = "asfr5z3s";
-    ninetales = "o0dskefv";
-    blaziken = "o6hequuj";
-  };
 
-  repo = hostName: repos.${hostName};
+  repoOption = {
+    options.services.borgmatic.borgbaseRepo = lib.mkOption {
+      type = lib.types.str;
+      description = "BorgBase repository identifier for this host.";
+    };
+  };
 
   secretsAndHostKey =
     { config, ... }:
     let
       inherit (config.networking) hostName;
+      repo = config.services.borgmatic.borgbaseRepo;
     in
     {
       age.secrets = {
@@ -22,7 +23,7 @@ let
       };
 
       programs.ssh.knownHosts.borgbase = {
-        hostNames = [ "${repo hostName}.repo.borgbase.com" ];
+        hostNames = [ "${repo}.repo.borgbase.com" ];
         publicKey = borgbaseHostKey;
       };
     };
@@ -35,12 +36,13 @@ let
     }:
     let
       inherit (config.networking) hostName;
+      repo = config.services.borgmatic.borgbaseRepo;
       secrets = config.age.secrets;
     in
     {
       repositories = [
         {
-          path = "ssh://${repo hostName}@${repo hostName}.repo.borgbase.com/./repo";
+          path = "ssh://${repo}@${repo}.repo.borgbase.com/./repo";
           label = "borgbase";
         }
       ];
@@ -92,7 +94,10 @@ in
       home = config.users.users.${user.name}.home;
     in
     {
-      imports = [ secretsAndHostKey ];
+      imports = [
+        repoOption
+        secretsAndHostKey
+      ];
 
       services.borgmatic = {
         enable = true;
@@ -144,15 +149,20 @@ in
       home = config.users.users.${user.name}.home;
       settingsFormat = pkgs.formats.yaml { };
       # Holds the Full Disk Access grant: it must spawn borgmatic (not exec) and stay
-      # byte-identical, or the grant is lost.
+      # byte-identical across toolchain updates, or the grant is lost.
       launcher = pkgs.runCommandCC "borgmatic-launcher" { } ''
         mkdir -p $out/bin
         $CC -O2 -o $out/bin/borgmatic-launcher ${./_backup/launcher.c}
       '';
       launcherPath = "/usr/local/libexec/borgmatic-launcher";
+      launcherHash = builtins.hashFile "sha256" ./_backup/launcher.c;
+      launcherHashPath = "/usr/local/libexec/borgmatic-launcher.sha256";
     in
     {
-      imports = [ secretsAndHostKey ];
+      imports = [
+        repoOption
+        secretsAndHostKey
+      ];
 
       # nix-darwin has no borgmatic module; the same option as on NixOS lets hosts
       # and modules add their own sources and excludes.
@@ -204,9 +214,10 @@ in
           settingsFormat.generate "borgmatic.yaml" config.services.borgmatic.configurations.home;
 
         system.activationScripts.postActivation.text = ''
-          if ! cmp -s ${launcher}/bin/borgmatic-launcher ${launcherPath}; then
+          if [ ! -x ${launcherPath} ] || [ "$(cat ${launcherHashPath} 2>/dev/null || true)" != "${launcherHash}" ]; then
             mkdir -p ${dirOf launcherPath}
             install -m 0755 ${launcher}/bin/borgmatic-launcher ${launcherPath}
+            printf '%s\n' "${launcherHash}" > ${launcherHashPath}
           fi
         '';
 

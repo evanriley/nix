@@ -15,6 +15,7 @@ in
       name = "evan";
       fullName = "Evan Riley";
       email = "evan@evanriley.com";
+      icloudEmail = "evancriley@icloud.com";
       sshKeys = [
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKvrBtmYXCnEIYTTlf1PjSkwrUU47CeNFEgq4hQ10vWi"
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH3LxqQXhTWFxHLWjWfPgKsg79QAGBMdV+4DX/QBhV0X evan@ninetales"

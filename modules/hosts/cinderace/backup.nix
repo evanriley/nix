@@ -9,6 +9,8 @@ in
       home = config.users.users.${user.name}.home;
     in
     {
+      services.borgmatic.borgbaseRepo = "asfr5z3s";
+
       services.borgmatic.configurations.home.exclude_patterns =
         map (path: "${home}/${path}") [
           ".claude"
@@ -29,8 +31,6 @@ in
           "Developer/cports/bldroot"
           "Developer/cports/packages"
           "Developer/cports/sources"
-          "Developer/orca/.zig-cache"
-          "Developer/orca/zig-out"
           "Developer/qbz/crates/target"
           "Developer/Strata/Strata-data"
         ]

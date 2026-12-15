@@ -26,6 +26,7 @@ in
           pkgs.coreutils
           pkgs.curl
           pkgs.jq
+          pkgs.lix
           pkgs.yq-go
         ];
         text = ''
@@ -94,10 +95,12 @@ in
             done < <(jq -r '.assets | keys_unsorted[]' "$file")
             new=$(jq --arg version "$latest" '.version = $version' <<<"$new")
 
-            temporary=$(mktemp)
+            temporary=$(mktemp "$(dirname "$file")/.tmp.XXXXXX")
+            trap 'rm -f "$temporary"' RETURN
             printf '%s\n' "$new" >"$temporary"
             chmod --reference="$file" "$temporary"
             mv "$temporary" "$file"
+            trap - RETURN
             echo "$name $current -> $latest"
           }
 

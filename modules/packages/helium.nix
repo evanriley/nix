@@ -1,18 +1,13 @@
-{ inputs, ... }:
 {
   perSystem =
-    { lib, system, ... }:
+    {
+      lib,
+      pkgs,
+      system,
+      ...
+    }:
     lib.mkIf (system == "x86_64-linux") (
       let
-        pkgs = import inputs.nixpkgs {
-          inherit system;
-          config.allowUnfreePredicate =
-            package:
-            builtins.elem (lib.getName package) [
-              "helium"
-              "widevine-cdm"
-            ];
-        };
         release = lib.importJSON ./helium.json;
 
         deps = with pkgs; [
@@ -113,12 +108,14 @@
               cd $out/share/helium
 
               for elf in helium helium_crashpad_handler chromedriver; do
-                patchelf --set-rpath "$rpath" $elf
+                patchelf --set-rpath "$rpath:$out/share/helium" $elf
                 patchelf --set-interpreter ${pkgs.bintools.dynamicLinker} $elf
               done
 
               rm libvulkan.so.1
               ln -s ${lib.getLib pkgs.vulkan-loader}/lib/libvulkan.so.1 libvulkan.so.1
+
+              find . -type f -name '*.so*' ! -name 'libvulkan.so.1' -exec patchelf --set-rpath "$rpath:$out/share/helium" {} +
 
               mv helium.desktop $out/share/applications/helium.desktop
               substituteInPlace $out/share/applications/helium.desktop \
@@ -130,7 +127,6 @@
               ''}
 
               makeWrapper $out/share/helium/helium-wrapper $out/bin/helium \
-                --prefix LD_LIBRARY_PATH : "$rpath" \
                 --prefix PATH : "$binpath" \
                 --suffix PATH : "${lib.makeBinPath [ pkgs.xdg-utils ]}" \
                 --prefix XDG_DATA_DIRS : "$XDG_ICON_DIRS:$GSETTINGS_SCHEMAS_PATH:${pkgs.addDriverRunpath.driverLink}/share" \
@@ -213,8 +209,11 @@
             fi
 
             hash=sha256-$(sha256sum "$workdir/$tarball" | cut -d' ' -f1 | tr a-f A-F | basenc --base16 -d | base64 -w0)
-            jq -n --arg version "$latest" --arg hash "$hash" '{version: $version, hash: $hash}' >"$workdir/helium.json"
-            mv "$workdir/helium.json" "$release_file"
+            temporary=$(mktemp "$(dirname "$release_file")/.tmp.XXXXXX")
+            trap 'rm -rf "$workdir" "$temporary"' EXIT
+            jq -n --arg version "$latest" --arg hash "$hash" '{version: $version, hash: $hash}' >"$temporary"
+            chmod --reference="$release_file" "$temporary"
+            mv "$temporary" "$release_file"
             echo "helium $current -> $latest"
           '';
         };

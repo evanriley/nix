@@ -262,7 +262,7 @@ in
               type = "caldav";
               name = "iCloud";
               provider = "icloud";
-              username = "evancriley@icloud.com";
+              username = user.icloudEmail;
               calendars = [ ];
               credential_source = "file";
               password_file = "/run/agenix/icloud-mail";

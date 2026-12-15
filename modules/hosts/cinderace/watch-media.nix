@@ -16,11 +16,18 @@ in
           name = "watch-media";
           src = ./_scripts/watch-media;
           runtimeInputs = [
-            pkgs.fuzzel
+            pkgs.coreutils
             pkgs.findutils
+            pkgs.fuzzel
+            pkgs.gnused
             config.programs.mpv.finalPackage
           ];
         }
       );
+
+      programs.umbriel.settings.keybinds."Mod+Alt+M" = {
+        action = "spawn ${config.home.homeDirectory}/.local/bin/watch-media";
+        repeat = false;
+      };
     };
 }

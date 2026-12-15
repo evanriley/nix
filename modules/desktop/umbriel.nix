@@ -255,12 +255,9 @@ in
             "Mod+Ctrl+N" = noctalia "panel-toggle control-center notifications";
             "Mod+Ctrl+B" = noctalia "bar-toggle";
             "Mod+Alt+V" = noctalia "panel-toggle clipboard";
-            "Mod+Alt+M" = spawn "${bin}/watch-media";
             "Print" = noctalia "screenshot-region";
             "Ctrl+Print" = noctalia "screenshot-fullscreen";
             "Alt+Print" = spawn "${bin}/desktopctl screenshot window";
-            "Shift+Print" =
-              spawn "systemctl --user kill --signal=SIGUSR1 --kill-whom=main gpu-screen-recorder-replay.service";
 
             "Mod+O" = "overview-toggle";
             "Mod+Q" = "window-close";

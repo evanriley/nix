@@ -52,6 +52,7 @@ in
       age.secrets.healthchecks-ping = {
         file = secrets + "/blaziken/healthchecks-ping.age";
       };
+      services.borgmatic.borgbaseRepo = "o6hequuj";
       # The shared backup module already covers the user home and SSH host
       # keys; list concatenation adds the server state on top.
       services.borgmatic.configurations.home = {
@@ -84,10 +85,13 @@ in
               }"
             ];
           }
+          {
+            after = "error";
+            run = [
+              ''${pkgs.bash}/bin/sh -c '${pkgs.curl}/bin/curl -fsS -m 10 --retry 3 "$(cat ${ping})/fail" || true' ''
+            ];
+          }
         ];
-        hooks = {
-          on_error = [ "curl --retry 3 $(cat ${ping})/fail" ];
-        };
       };
 
       systemd.tmpfiles.rules = [ "d ${bundleDirectory} 0700 root root -" ];
@@ -114,8 +118,8 @@ in
           borgmatic = {
             path = [ pkgs.curl ];
             serviceConfig.ExecStartPost = [
-              "${pkgs.bash}/bin/sh -c 'curl --retry 3 $$(cat ${ping})'"
               "${pkgs.coreutils}/bin/touch /var/lib/blaziken-deploy/backup-succeeded"
+              ''${pkgs.bash}/bin/sh -c 'curl -fsS -m 10 --retry 3 "$$(cat ${ping})" || true' ''
             ];
           };
         };
