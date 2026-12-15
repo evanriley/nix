@@ -1,3 +1,7 @@
+{ config, ... }:
+let
+  inherit (config.flake.lib) mkTailscaleServe;
+in
 {
   flake.modules.nixos.navidrome =
     {
@@ -8,8 +12,7 @@
     }:
     let
       inherit (config.services.navidrome.settings) Address Port;
-      tailscale = lib.getExe config.services.tailscale.package;
-      flock = "${lib.getExe' pkgs.util-linux "flock"} /run/lock/tailscale-serve";
+      tailscaleServe = mkTailscaleServe { inherit config lib pkgs; };
     in
     {
       services.navidrome = {
@@ -22,23 +25,11 @@
       systemd.services.navidrome.unitConfig.RequiresMountsFor = [ "/data" ];
 
       # HTTPS on the tailnet at https://<host>.<tailnet>.ts.net:<Port>.
-      systemd.services.navidrome-tailscale-serve = {
-        description = "Serve Navidrome on the tailnet";
-        after = [
-          "tailscaled.service"
-          "navidrome.service"
-        ];
-        wants = [ "tailscaled.service" ];
-        wantedBy = [ "multi-user.target" ];
-        serviceConfig = {
-          Type = "oneshot";
-          RemainAfterExit = true;
-          ExecStartPre = "${tailscale} wait --timeout=60s";
-          ExecStart = "${flock} ${tailscale} serve --bg --https=${toString Port} http://${Address}:${toString Port}";
-          ExecStop = "${flock} ${tailscale} serve --https=${toString Port} off";
-          Restart = "on-failure";
-          RestartSec = 10;
-        };
+      systemd.services.navidrome-tailscale-serve = tailscaleServe {
+        unit = "navidrome.service";
+        title = "Navidrome";
+        port = Port;
+        address = Address;
       };
 
       services.borgmatic.configurations.home = {

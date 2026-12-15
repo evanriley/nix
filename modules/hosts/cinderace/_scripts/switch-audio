@@ -17,13 +17,17 @@ esac
 
 sink_id=$(
     wpctl status --name | awk -v needle="$sink_match" '
-        index($0, needle) {
+        /Sinks:/ { in_sinks = 1; next }
+        in_sinks && /(─|--)/ && !/Sinks:/ { in_sinks = 0 }
+        in_sinks && /^[[:space:]│|*]*[0-9]+\./ && index($0, needle) {
             for (i = 1; i <= NF; i++) {
                 if (index($i, needle)) {
                     id = $(i - 1)
                     sub(/\.$/, "", id)
-                    print id
-                    exit
+                    if (id ~ /^[0-9]+$/) {
+                        print id
+                        exit
+                    }
                 }
             }
         }

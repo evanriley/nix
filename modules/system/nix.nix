@@ -82,10 +82,6 @@ in
       nix.settings = settings;
       # auto-optimise-store is unreliable on macOS; optimise on a schedule instead.
       nix.optimise.automatic = true;
-      nix.gc = {
-        automatic = true;
-        options = "--delete-older-than 30d";
-      };
 
       nixpkgs.config.allowUnfree = true;
 

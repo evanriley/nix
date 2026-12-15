@@ -71,7 +71,7 @@ vim.lsp.config('gleam', { root_markers = { 'gleam.toml' } })
 vim.lsp.config('zls', { settings = { zls = { enable_build_on_save = true } } })
 -- Servers are installed on the global profile (modules/programs/neovim.nix);
 -- a project's dev shell still takes precedence on PATH.
-vim.lsp.enable({ 'rust_analyzer', 'basedpyright', 'ruff', 'zls', 'clangd', 'clojure_lsp', 'gleam', 'lua_ls', 'ocamllsp', 'gopls', 'jdtls' })
+vim.lsp.enable({ 'rust_analyzer', 'basedpyright', 'ruff', 'zls', 'clangd', 'clojure_lsp', 'gleam', 'lua_ls', 'ocamllsp', 'gopls', 'jdtls', 'nixd' })
 
 vim.api.nvim_create_autocmd('LspAttach', {
   group = vim.api.nvim_create_augroup('lsp-attach', {}),
@@ -164,7 +164,7 @@ vim.keymap.set('n', '<leader>zf', function() workflow.run('test_file') end, { de
 local dap = require('dap')
 dap.adapters.lldb = {
   type = 'executable',
-  command = vim.fn.exepath('lldb-dap'),
+  command = 'lldb-dap',
   name = 'lldb',
 }
 dap.configurations.zig = {
@@ -194,7 +194,7 @@ vim.keymap.set('n', '<leader>b', pick.builtin.buffers, { desc = 'Buffers' })
 vim.keymap.set('n', '<leader>h', pick.builtin.help, { desc = 'Help' })
 vim.keymap.set('n', '<leader>r', pick.builtin.resume, { desc = 'Resume picker' })
 vim.keymap.set('n', '<leader>o', extra.pickers.oldfiles, { desc = 'Recent files' })
-vim.keymap.set('n', '<leader>g', function() extra.pickers.git_files(nil, { source = { cwd = workflow.root() } }) end, { desc = 'Git project files' })
+vim.keymap.set('n', '<leader>gf', function() extra.pickers.git_files(nil, { source = { cwd = workflow.root() } }) end, { desc = 'Git project files' })
 vim.keymap.set('n', '<leader>gl', function() extra.pickers.git_commits() end, { desc = 'Git commits' })
 vim.keymap.set('n', '<leader>gh', function() extra.pickers.git_hunks() end, { desc = 'Git hunks' })
 vim.keymap.set('n', '<leader>q', extra.pickers.list, { desc = 'Lists' })

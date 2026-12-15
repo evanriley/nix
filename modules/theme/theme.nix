@@ -121,6 +121,10 @@ in
           mode=''${1:?expected light or dark}
           current=$(cat "${themeDir}/mode" 2>/dev/null || true)
           if [ "$current" != "$mode" ]; then
+            if [ ! -L "${baseLink}" ]; then
+              echo "apply-theme: ${baseLink} does not exist; run nh home switch first" >&2
+              exit 1
+            fi
             base=$(readlink -f "${baseLink}")
             case "$mode" in
               # THEME_SWITCH stops themeBase from reapplying the mode a second time.
@@ -315,45 +319,6 @@ in
             osd-shadow-color='#${p.bg}'
           '';
 
-          "theme/zathurarc".text = ''
-            set default-bg "#${p.bg}"
-            set default-fg "#${p.fg_max}"
-            set statusbar-bg "#${p.bg_alt}"
-            set statusbar-fg "#${p.fg_max}"
-            set inputbar-bg "#${p.bg_alt}"
-            set inputbar-fg "#${p.fg_max}"
-            set completion-bg "#${p.bg}"
-            set completion-fg "#${p.fg_max}"
-            set completion-group-bg "#${p.bg_alt}"
-            set completion-group-fg "#${p.muted}"
-            set completion-highlight-bg "#${p.selection}"
-            set completion-highlight-fg "#${p.fg_max}"
-            set notification-bg "#${p.bg_alt}"
-            set notification-fg "#${p.fg_max}"
-            set notification-error-bg "#${p.bg_alt}"
-            set notification-error-fg "#${p.red}"
-            set notification-warning-bg "#${p.bg_alt}"
-            set notification-warning-fg "#${p.yellow}"
-            set index-bg "#${p.bg}"
-            set index-fg "#${p.fg_max}"
-            set index-active-bg "#${p.selection}"
-            set index-active-fg "#${p.fg_max}"
-            set highlight-color "#${p.selection}"
-            set highlight-active-color "#${p.yellow}"
-            set highlight-fg "#${p.fg_max}"
-            set render-loading-bg "#${p.bg}"
-            set render-loading-fg "#${p.fg_max}"
-            set signature-error-color "#${p.red}"
-            set signature-warning-color "#${p.yellow}"
-            set signature-success-color "#${p.green}"
-            set recolor ${lib.boolToString (mode == "dark")}
-            set recolor-darkcolor "#${p.fg_max}"
-            set recolor-lightcolor "#${p.bg}"
-            set recolor-keephue true
-            set recolor-adjust-lightness true
-            set recolor-reverse-video true
-          '';
-
           # btop only loads themes from its themes directories, by name.
           "btop/themes/monobiome.theme".text = ''
             theme[main_bg]="#${p.bg}"
@@ -401,6 +366,46 @@ in
             theme[process_mid]="#${p.yellow}"
             theme[process_end]="#${p.red}"
           '';
+        }
+        // lib.optionalAttrs isLinux {
+          "theme/zathurarc".text = ''
+            set default-bg "#${p.bg}"
+            set default-fg "#${p.fg_max}"
+            set statusbar-bg "#${p.bg_alt}"
+            set statusbar-fg "#${p.fg_max}"
+            set inputbar-bg "#${p.bg_alt}"
+            set inputbar-fg "#${p.fg_max}"
+            set completion-bg "#${p.bg}"
+            set completion-fg "#${p.fg_max}"
+            set completion-group-bg "#${p.bg_alt}"
+            set completion-group-fg "#${p.muted}"
+            set completion-highlight-bg "#${p.selection}"
+            set completion-highlight-fg "#${p.fg_max}"
+            set notification-bg "#${p.bg_alt}"
+            set notification-fg "#${p.fg_max}"
+            set notification-error-bg "#${p.bg_alt}"
+            set notification-error-fg "#${p.red}"
+            set notification-warning-bg "#${p.bg_alt}"
+            set notification-warning-fg "#${p.yellow}"
+            set index-bg "#${p.bg}"
+            set index-fg "#${p.fg_max}"
+            set index-active-bg "#${p.selection}"
+            set index-active-fg "#${p.fg_max}"
+            set highlight-color "#${p.selection}"
+            set highlight-active-color "#${p.yellow}"
+            set highlight-fg "#${p.fg_max}"
+            set render-loading-bg "#${p.bg}"
+            set render-loading-fg "#${p.fg_max}"
+            set signature-error-color "#${p.red}"
+            set signature-warning-color "#${p.yellow}"
+            set signature-success-color "#${p.green}"
+            set recolor ${lib.boolToString (mode == "dark")}
+            set recolor-darkcolor "#${p.fg_max}"
+            set recolor-lightcolor "#${p.bg}"
+            set recolor-keephue true
+            set recolor-adjust-lightness true
+            set recolor-reverse-video true
+          '';
 
           "theme/rmpc.ron".text = ''
             #![enable(implicit_some)]
@@ -427,8 +432,7 @@ in
                 ),
             )
           '';
-        }
-        // lib.optionalAttrs isLinux {
+
           "theme/foot.ini".text = ''
             [main]
             initial-color-theme=${mode}

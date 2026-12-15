@@ -1,4 +1,7 @@
-{ inputs, ... }:
+{ config, inputs, ... }:
+let
+  inherit (config.flake.lib) languageServers;
+in
 {
   flake.modules.homeManager.neovim =
     { pkgs, ... }:
@@ -19,19 +22,14 @@
 
       # LSP servers live on the global profile so editors work outside dev
       # shells too; a project's dev shell still takes precedence on PATH.
-      home.packages = with pkgs; [
-        rust-analyzer
-        zls
-        clang-tools
-        gopls
-        jdt-language-server
-        clojure-lsp
-        lua-language-server
-        ocamlPackages.ocaml-lsp
-        gleam
-        basedpyright
-        ruff
-      ];
+      home.packages =
+        languageServers pkgs
+        ++ (with pkgs; [
+          gopls
+          jdt-language-server
+          lua-language-server
+          ruff
+        ]);
 
       programs.nvf = {
         enable = true;

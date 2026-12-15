@@ -161,6 +161,10 @@ in
               app_id = "io.mpv";
               floating = true;
             }
+            {
+              app_id = "com.colliderli.iina";
+              floating = true;
+            }
           ];
         };
 

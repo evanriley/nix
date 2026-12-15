@@ -147,7 +147,11 @@ in
       ) codexRoles;
       pythonWithTomlkit = pkgs.python3.withPackages (python: [ python.tomlkit ]);
       mergeToml = "${lib.getExe pythonWithTomlkit} ${./_ai/merge-toml}";
-      mergeClaudeSettings = "${./_ai/merge-claude-settings}";
+      mergeClaudeSettings = mkScript pkgs {
+        name = "merge-claude-settings";
+        src = ./_ai/merge-claude-settings;
+        runtimeInputs = [ pkgs.jq ];
+      };
       pi = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.pi;
       piWithLongCache = pkgs.symlinkJoin {
         name = "pi-${pi.version}";
@@ -173,7 +177,7 @@ in
           previous=$(mktemp)
           [ -f "$settings" ] && cat "$settings" >"$current" || printf '{}\n' >"$current"
           [ -f "$ownership" ] && cat "$ownership" >"$previous" || cat "$managed" >"$previous"
-          merged=$(${lib.getExe pkgs.bash} ${mergeClaudeSettings} "$current" "$previous" "$managed") || {
+          merged=$(${lib.getExe mergeClaudeSettings} "$current" "$previous" "$managed") || {
             errorEcho "Failed to merge $managed into $settings for ${label}; expected valid JSON in both. Fix or remove $settings, then switch again."
             rm -f "$current" "$previous"
             exit 1

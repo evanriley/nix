@@ -96,7 +96,7 @@ in
             prompt = false;
             trustExitCode = true;
           };
-          help.autocorrect = 1;
+          help.autocorrect = "prompt";
           rerere.enabled = true;
           submodule.recurse = true;
           github.user = "evanriley";
@@ -166,6 +166,7 @@ in
         config = {
           ProgramArguments = [
             "/usr/bin/ssh-add"
+            "--apple-use-keychain"
             "${config.home.homeDirectory}/.ssh/id_ed25519"
           ];
           RunAtLoad = true;

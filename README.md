@@ -217,7 +217,7 @@ Add a secret:
 1. Add it to `secrets/secrets.nix`: `hostSecrets "<host>" [ "<name>.age" ]` for one
    host, or `shared [ "<host>" … ] "<name>.age"` for several.
 2. Create it with the edit command above.
-3. Declare it: `age.secrets.<name>.file = inputs.self + "/secrets/<path>.age";`
+3. Declare it: `age.secrets.<name>.file = config.meta.secrets + "/<path>.age";`
 4. `git add` the `.age` file and switch.
 
 After changing recipients in `secrets/secrets.nix`, rekey:
@@ -543,8 +543,8 @@ Profiles in `modules/profiles/`:
    `secrets/secrets.nix`, which makes it a recipient of `atuin-key.age`. On
    NixOS, add it to `evan-password.age`. Add it to any other shared secret it
    uses, then rekey.
-3. For `backup`: create a BorgBase repository, add its ID to `repos` in
-   `modules/services/backup.nix`, and create `<host>/borg-passphrase.age` and
+3. For `backup`: create a BorgBase repository, set `services.borgmatic.borgbaseRepo` in
+   `modules/hosts/<host>/backup.nix`, and create `<host>/borg-passphrase.age` and
    `<host>/borg-ssh-key.age`. Modules add their own state to
    `services.borgmatic.configurations.home`.
 4. For `syncthing`: add the device ID to `devices` in

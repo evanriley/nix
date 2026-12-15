@@ -22,13 +22,21 @@ in
       options.services.listenbrainz-recommendations.enable = lib.mkEnableOption "daily monitoring of ListenBrainz playlist albums in Lidarr";
 
       config = {
-        users.groups.media = { };
+        users.groups.media.gid = 996;
+        users.users.soularr = {
+          isSystemUser = true;
+          uid = 975;
+          group = "media";
+        };
         users.users.${user.name}.extraGroups = [ "media" ];
 
         age.secrets = {
           lidarr-env.file = secret "lidarr.env";
           slskd-env.file = secret "slskd.env";
-          soularr-config.file = secret "soularr-config";
+          soularr-config = {
+            file = secret "soularr-config";
+            owner = "soularr";
+          };
         };
 
         services.lidarr = {
@@ -73,6 +81,7 @@ in
           backend = "podman";
           containers.soularr = {
             image = "docker.io/mrusse08/soularr:latest@sha256:9d17bdc35108afd747c4862dc32a0c1cba821638d170e1374188a977ce255c76";
+            user = "${toString config.users.users.soularr.uid}:${toString config.users.groups.media.gid}";
             environment = {
               TZ = config.time.timeZone;
               SCRIPT_INTERVAL = "300";
@@ -100,15 +109,18 @@ in
           ];
           unitConfig.RequiresMountsFor = [ "/data" ];
         };
-        systemd.tmpfiles.rules = [ "d /var/lib/soularr 0750 root root -" ];
+        systemd.tmpfiles.rules = [
+          "Z /var/lib/soularr 0750 soularr media -"
+          "d /data/Downloads/slskd/complete 2775 slskd media -"
+        ];
 
         services.borgmatic.configurations.home = {
           source_directories = [
             "/var/lib/lidarr"
             "/var/lib/slskd"
             "/var/lib/soularr"
-            "/var/lib/private/listenbrainz-recommendations"
-          ];
+          ]
+          ++ lib.optional config.services.listenbrainz-recommendations.enable "/var/lib/private/listenbrainz-recommendations";
           # Lidarr writes its database continuously; back up a consistent dump
           # instead of the live file.
           sqlite_databases = [

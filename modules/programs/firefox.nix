@@ -1,4 +1,41 @@
+let
+  policies = {
+    DisableTelemetry = true;
+    DisableFirefoxStudies = true;
+    # Installed on first start and updated by Firefox; can be disabled, not removed.
+    ExtensionSettings =
+      let
+        amo = slug: "https://addons.mozilla.org/firefox/downloads/latest/${slug}/latest.xpi";
+      in
+      builtins.mapAttrs
+        (_: url: {
+          installation_mode = "normal_installed";
+          install_url = url;
+        })
+        {
+          "{446900e4-71c2-419f-a6a7-df9c091e268b}" = amo "bitwarden-password-manager";
+          "uBlock0@raymondhill.net" = amo "ublock-origin";
+          "sponsorBlocker@ajay.app" = amo "sponsorblock";
+          "deArrow@ajay.app" = amo "dearrow";
+          "{762f9885-5a13-4abd-9c77-433dcd38b8fd}" = amo "return-youtube-dislikes";
+          "enhancerforyoutube@maximerf.addons.mozilla.org" = amo "enhancer-for-youtube";
+          "{9063c2e9-e07c-4c2c-9646-cfe7ca8d0498}" = amo "old-reddit-redirect";
+          "{278b0ae0-da9d-4cc6-be81-5aa7f3202672}" = amo "re-enable-right-click";
+          "search@kagi.com" = amo "kagi-search-for-firefox";
+          "browser-extension@anonaddy" = amo "addy_io";
+          "ntsplusextension@gmail.com" = amo "nts-plus";
+          "{326783cf-14a4-495f-b010-dc9481919dd5}" = amo "monobiome-alpine";
+          "tridactyl.vim.betas@cmcaine.co.uk" = "https://tridactyl.cmcaine.co.uk/betas/tridactyl-latest.xpi";
+        };
+  };
+in
 {
+  flake.modules.darwin.firefox = {
+    system.defaults.CustomUserPreferences."org.mozilla.firefox" = policies // {
+      EnterprisePoliciesEnabled = true;
+    };
+  };
+
   flake.modules.homeManager.firefox =
     {
       config,
@@ -17,33 +54,7 @@
         package = lib.mkIf isDarwin null;
         # Firefox's own profiles.ini points here; only Firefox may write Application Support/Firefox.
         configPath = lib.mkIf isDarwin "Library/Application Support/org.nixos.firefox";
-        policies.DisableTelemetry = true;
-        policies.DisableFirefoxStudies = true;
-        # Installed on first start and updated by Firefox; can be disabled, not removed.
-        policies.ExtensionSettings =
-          let
-            amo = slug: "https://addons.mozilla.org/firefox/downloads/latest/${slug}/latest.xpi";
-          in
-          lib.mapAttrs
-            (_: url: {
-              installation_mode = "normal_installed";
-              install_url = url;
-            })
-            {
-              "{446900e4-71c2-419f-a6a7-df9c091e268b}" = amo "bitwarden-password-manager";
-              "uBlock0@raymondhill.net" = amo "ublock-origin";
-              "sponsorBlocker@ajay.app" = amo "sponsorblock";
-              "deArrow@ajay.app" = amo "dearrow";
-              "{762f9885-5a13-4abd-9c77-433dcd38b8fd}" = amo "return-youtube-dislikes";
-              "enhancerforyoutube@maximerf.addons.mozilla.org" = amo "enhancer-for-youtube";
-              "{9063c2e9-e07c-4c2c-9646-cfe7ca8d0498}" = amo "old-reddit-redirect";
-              "{278b0ae0-da9d-4cc6-be81-5aa7f3202672}" = amo "re-enable-right-click";
-              "search@kagi.com" = amo "kagi-search-for-firefox";
-              "browser-extension@anonaddy" = amo "addy_io";
-              "ntsplusextension@gmail.com" = amo "nts-plus";
-              "{326783cf-14a4-495f-b010-dc9481919dd5}" = amo "monobiome-alpine";
-              "tridactyl.vim.betas@cmcaine.co.uk" = "https://tridactyl.cmcaine.co.uk/betas/tridactyl-latest.xpi";
-            };
+        inherit policies;
         profiles.default = {
           id = 0;
           isDefault = true;

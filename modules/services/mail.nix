@@ -8,12 +8,10 @@ let
 in
 {
   flake.modules.nixos.mail.age.secrets = {
-    mail-evan = secret "mail-evan";
     icloud-mail = secret "icloud-mail";
   };
 
   flake.modules.darwin.mail.age.secrets = {
-    mail-evan = secret "mail-evan";
     icloud-mail = secret "icloud-mail";
   };
 
@@ -26,7 +24,7 @@ in
     }:
     let
       isLinux = pkgs.stdenv.hostPlatform.isLinux;
-      icloudUser = "evancriley@icloud.com";
+      icloudUser = user.icloudEmail;
       mailLock = "\${XDG_RUNTIME_DIR:-$HOME/.cache}/mail-sync.lock";
       mailSync = pkgs.writeShellApplication {
         name = "mail-sync";
@@ -36,7 +34,7 @@ in
           pkgs.mu
         ];
         text = ''
-          exec flock "${mailLock}" -c 'mbsync -a && mu index'
+          exec flock -n "${mailLock}" -c 'mbsync -a && mu index' || exit 0
         '';
       };
       mailNotify = pkgs.writeShellApplication {
@@ -45,15 +43,20 @@ in
         text = ''
           message=$(mu find --fields "f s" --sortfield=date --reverse --maxnum 1 'maildir:/evanriley/Inbox' 2>/dev/null || true)
           [ -n "$message" ] || message="New mail in INBOX"
-          if [ "$(uname)" = Darwin ]; then
-            /usr/bin/osascript - "Mail" "$message" <<'APPLESCRIPT' >/dev/null 2>&1 || true
-          on run argv
-            display notification (item 2 of argv) with title (item 1 of argv)
-          end run
-          APPLESCRIPT
-          else
-            notify-send --app-name "Mail" "Mail" "$message"
-          fi
+          ${
+            if isLinux then
+              ''
+                notify-send --app-name "Mail" "Mail" "$message"
+              ''
+            else
+              ''
+                /usr/bin/osascript - "Mail" "$message" <<'APPLESCRIPT' >/dev/null 2>&1 || true
+                on run argv
+                  display notification (item 2 of argv) with title (item 1 of argv)
+                end run
+                APPLESCRIPT
+              ''
+          }
         '';
       };
       goimapnotifyConfig = pkgs.writeText "goimapnotify.yaml" ''
@@ -194,10 +197,7 @@ in
       };
 
       systemd.user.services.goimapnotify = lib.mkIf isLinux {
-        Unit = {
-          Description = "IMAP IDLE push mail";
-          After = [ "network-online.target" ];
-        };
+        Unit.Description = "IMAP IDLE push mail";
         Service = {
           ExecStart = "${lib.getExe pkgs.goimapnotify} -conf ${goimapnotifyConfig}";
           Restart = "on-failure";

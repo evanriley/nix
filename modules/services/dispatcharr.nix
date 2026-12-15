@@ -1,3 +1,7 @@
+{ config, ... }:
+let
+  inherit (config.flake.lib) mkPodmanNetwork mkTailscaleServe;
+in
 {
   flake.modules.nixos.dispatcharr =
     {
@@ -16,33 +20,28 @@
       };
       network = "dispatcharr";
       podman = lib.getExe config.virtualisation.podman.package;
-      tailscale = lib.getExe config.services.tailscale.package;
-      flock = "${lib.getExe' pkgs.util-linux "flock"} /run/lock/tailscale-serve";
-
+      podmanNetwork = mkPodmanNetwork { inherit config lib network; };
+      tailscaleServe = mkTailscaleServe { inherit config lib pkgs; };
       publish = name: "${address}:${toString ports.${name}}:${toString ports.${name}}";
-
-      serve = name: title: {
-        description = "Serve ${title} on the tailnet";
-        after = [
-          "tailscaled.service"
-          "podman-${name}.service"
-        ];
-        wants = [ "tailscaled.service" ];
-        wantedBy = [ "multi-user.target" ];
-        serviceConfig = {
-          Type = "oneshot";
-          RemainAfterExit = true;
-          ExecStartPre = "${tailscale} wait --timeout=60s";
-          ExecStart = "${flock} ${tailscale} serve --bg --https=${toString ports.${name}} http://${address}:${toString ports.${name}}";
-          ExecStop = "${flock} ${tailscale} serve --https=${toString ports.${name}} off";
-          Restart = "on-failure";
-          RestartSec = 10;
+      serve =
+        name: title:
+        tailscaleServe {
+          unit = "podman-${name}.service";
+          inherit title;
+          port = ports.${name};
+          inherit address;
         };
-      };
-
-      onNetwork = {
-        requires = [ "podman-network-${network}.service" ];
-        after = [ "podman-network-${network}.service" ];
+      dump = pkgs.writeShellApplication {
+        name = "dispatcharr-dump";
+        runtimeInputs = [ pkgs.coreutils ];
+        text = ''
+          temporary=$(mktemp /var/lib/dispatcharr/.dispatcharr.pgdump.XXXXXX)
+          trap 'rm -f "$temporary"' EXIT
+          ${podman} exec dispatcharr pg_dump -U dispatcharr -d dispatcharr -Fc > "$temporary"
+          chmod 0640 "$temporary"
+          mv "$temporary" /var/lib/dispatcharr/dispatcharr.pgdump
+          trap - EXIT
+        '';
       };
     in
     {
@@ -97,19 +96,24 @@
       ];
 
       systemd.services = {
-        "podman-network-${network}" = {
-          description = "Podman network ${network}";
-          wantedBy = [ "multi-user.target" ];
+        "podman-network-${network}" = podmanNetwork.service;
+
+        podman-dispatcharr = podmanNetwork.depend;
+        podman-enhancedchannelmanager = podmanNetwork.depend;
+        podman-teamarr = podmanNetwork.depend // {
           serviceConfig = {
-            Type = "oneshot";
-            RemainAfterExit = true;
-            ExecStart = "${podman} network create --ignore ${network}";
+            MemoryMax = "1G";
+            TasksMax = 128;
           };
         };
 
-        podman-dispatcharr = onNetwork;
-        podman-enhancedchannelmanager = onNetwork;
-        podman-teamarr = onNetwork;
+        dispatcharr-dump = {
+          description = "Dump the Dispatcharr database for backup";
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = lib.getExe dump;
+          };
+        };
 
         dispatcharr-tailscale-serve = serve "dispatcharr" "Dispatcharr";
         enhancedchannelmanager-tailscale-serve = serve "enhancedchannelmanager" "Enhanced Channel Manager";
@@ -130,6 +134,13 @@
           {
             name = "teamarr";
             path = "/var/lib/teamarr/teamarr.db";
+          }
+        ];
+        commands = [
+          {
+            before = "action";
+            when = [ "create" ];
+            run = [ "${config.systemd.package}/bin/systemctl start dispatcharr-dump.service" ];
           }
         ];
         exclude_patterns = [

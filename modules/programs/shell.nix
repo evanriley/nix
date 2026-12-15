@@ -36,7 +36,7 @@ in
       ...
     }:
     let
-      isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
+      inherit (pkgs.stdenv.hostPlatform) isDarwin isLinux;
     in
     {
       imports = [ inputs.nix-index-database.homeModules.nix-index ];
@@ -52,7 +52,9 @@ in
         VISUAL = "nvim";
       };
       # environment.d rejects empty values such as FZF_CTRL_R_COMMAND.
-      systemd.user.sessionVariables = lib.filterAttrs (_: v: v != "") config.home.sessionVariables;
+      systemd.user.sessionVariables = lib.mkIf isLinux (
+        lib.filterAttrs (_: v: v != "") config.home.sessionVariables
+      );
 
       programs.fish = {
         enable = true;
@@ -65,14 +67,14 @@ in
           ls = "ls --color=auto";
           grep = "grep --color=auto";
           diff = "diff --color=auto";
-          ip = "ip -c";
           ll = "ls -lah";
           la = "ls -A";
           l = "ls -CF";
           t = "tmux new -A -D -s main";
           clj-repl = ''clj "-J-Dclojure.server.repl={:port 5555 :accept clojure.core.server/repl :server-daemon false}"'';
           nrepl = ''clojure -Sdeps '{:deps {nrepl/nrepl {:mvn/version "1.7.0"}}}' -M -m nrepl.cmdline --interactive'';
-        };
+        }
+        // lib.optionalAttrs isLinux { ip = "ip -c"; };
         interactiveShellInit = ''
           set -g fish_greeting
           fish_vi_key_bindings insert
@@ -127,6 +129,7 @@ in
           # GNU ls for the aliases above.
           pkgs.coreutils
         ]
+        ++ lib.optionals isLinux [ pkgs.man-pages ]
         ++ (with pkgs; [
           bat
           devenv
@@ -136,7 +139,6 @@ in
           gh
           jq
           lazygit
-          man-pages
           ripgrep
           rsync
           tmux

@@ -1,6 +1,6 @@
 { config, inputs, ... }:
 let
-  inherit (config.flake.lib) agentScripts mkScript;
+  inherit (config.flake.lib) agentScripts languageServers mkScript;
 
   pluginVersions = builtins.fromJSON (builtins.readFile ./dsh-plugins.json);
   tui = rec {
@@ -85,24 +85,14 @@ in
           };
         };
 
-      languageServers = [
-        pkgs.nixd
-        pkgs.clang-tools
-        pkgs.rust-analyzer
-        pkgs.zls
-        pkgs.basedpyright
-        pkgs.ocamlPackages.ocaml-lsp
-        pkgs.clojure-lsp
-        pkgs.gleam
-      ];
-
       tools = [
         dsh
+        pkgs.coreutils
         pkgs.pnpm
         pkgs.nodejs
         pkgs.jq
       ]
-      ++ languageServers;
+      ++ languageServers pkgs;
 
       mkLauncher =
         {
@@ -113,12 +103,25 @@ in
         }:
         pkgs.writeShellApplication {
           inherit name;
+          runtimeInputs = [ pkgs.coreutils ];
           text = ''
             PATH="$PATH:${lib.makeBinPath tools}"
             export PATH
 
             DSH_HOME=''${DSH_HOME:-$HOME/.dsh}
             export DSH_HOME
+            export DSH_TELEMETRY_MODE=DISABLED
+            export PI_CACHE_RETENTION=long
+
+            profile_directory="$DSH_HOME/profiles/${profile}"
+            mkdir -p "$profile_directory"
+            install -m 0644 ${packageJson profile} "$profile_directory/package.json"
+            install -m 0644 ${workspaceYaml profile} "$profile_directory/pnpm-workspace.yaml"
+            manifest_hash=$(cat "$profile_directory/package.json" "$profile_directory/pnpm-workspace.yaml" | sha256sum)
+            if [ ! -d "$profile_directory/node_modules" ] || [ "$(cat "$profile_directory/.manifest-hash" 2>/dev/null)" != "$manifest_hash" ]; then
+              (cd "$profile_directory" && pnpm install)
+              printf '%s\n' "$manifest_hash" >"$profile_directory/.manifest-hash"
+            fi
 
             read_secret() {
               local file=/run/agenix/$1
@@ -134,18 +137,6 @@ in
             KAGI_API_KEY=$(read_secret kagi-key)
             CONTEXT7_API_KEY=$(read_secret context7-key)
             export ANTHROPIC_API_KEY OPENROUTER_API_KEY CORALBRICKS_API_KEY KAGI_API_KEY CONTEXT7_API_KEY
-            export DSH_TELEMETRY_MODE=DISABLED
-            export PI_CACHE_RETENTION=long
-
-            profile_directory="$DSH_HOME/profiles/${profile}"
-            mkdir -p "$profile_directory"
-            install -m 0644 ${packageJson profile} "$profile_directory/package.json"
-            install -m 0644 ${workspaceYaml profile} "$profile_directory/pnpm-workspace.yaml"
-            manifest_hash=$(cat "$profile_directory/package.json" "$profile_directory/pnpm-workspace.yaml" | sha256sum)
-            if [ ! -d "$profile_directory/node_modules" ] || [ "$(cat "$profile_directory/.manifest-hash" 2>/dev/null)" != "$manifest_hash" ]; then
-              (cd "$profile_directory" && pnpm install)
-              printf '%s\n' "$manifest_hash" >"$profile_directory/.manifest-hash"
-            fi
 
             ${prepare}
             exec ${run}
@@ -311,7 +302,8 @@ in
             exit 0
           fi
 
-          temporary=$(mktemp)
+          temporary=$(mktemp "$(dirname "$plugins_file")/.tmp.XXXXXX")
+          trap 'rm -f "$temporary"' EXIT
           printf '%s\n' "$new" >"$temporary"
           chmod --reference="$plugins_file" "$temporary"
           mv "$temporary" "$plugins_file"

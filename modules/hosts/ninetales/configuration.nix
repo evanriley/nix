@@ -20,6 +20,7 @@ in
         nextdns
         backup
         remote
+        firefox
       ];
 
       nixpkgs.hostPlatform = "aarch64-darwin";
@@ -27,6 +28,10 @@ in
         hostName = "ninetales";
         computerName = "ninetales";
         localHostName = "ninetales";
+        applicationFirewall = {
+          enable = true;
+          enableStealthMode = true;
+        };
       };
 
       security.pam.services.sudo_local = {
@@ -58,8 +63,6 @@ in
           "com.apple.swipescrolldirection" = false;
           "com.apple.mouse.tapBehavior" = 1;
           AppleShowScrollBars = "Always";
-          AppleShowAllExtensions = true;
-          AppleShowAllFiles = true;
           NSAutomaticSpellingCorrectionEnabled = false;
           NSAutomaticQuoteSubstitutionEnabled = false;
           NSAutomaticDashSubstitutionEnabled = false;
@@ -200,7 +203,7 @@ in
             "org.xiph.flac"
           ];
           setDefaults = lib.concatMapStrings (uti: ''
-            ${duti} -s com.colliderli.iina ${uti} all
+            run ${duti} -s com.colliderli.iina ${uti} all
           '') utis;
         in
         lib.hm.dag.entryAfter [ "writeBoundary" ] ''

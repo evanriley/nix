@@ -1,3 +1,7 @@
+{ config, ... }:
+let
+  inherit (config.flake.lib) mkPodmanNetwork mkTailscaleServe;
+in
 {
   flake.modules.nixos.stacks =
     {
@@ -13,35 +17,9 @@
         stacks = 7788;
       };
       network = "stacks";
-      podman = lib.getExe config.virtualisation.podman.package;
-      tailscale = lib.getExe config.services.tailscale.package;
-      flock = "${lib.getExe' pkgs.util-linux "flock"} /run/lock/tailscale-serve";
-
+      podmanNetwork = mkPodmanNetwork { inherit config lib network; };
+      tailscaleServe = mkTailscaleServe { inherit config lib pkgs; };
       publish = name: "${address}:${toString ports.${name}}:${toString ports.${name}}";
-
-      serve = name: title: {
-        description = "Serve ${title} on the tailnet";
-        after = [
-          "tailscaled.service"
-          "podman-${name}.service"
-        ];
-        wants = [ "tailscaled.service" ];
-        wantedBy = [ "multi-user.target" ];
-        serviceConfig = {
-          Type = "oneshot";
-          RemainAfterExit = true;
-          ExecStartPre = "${tailscale} wait --timeout=60s";
-          ExecStart = "${flock} ${tailscale} serve --bg --https=${toString ports.${name}} http://${address}:${toString ports.${name}}";
-          ExecStop = "${flock} ${tailscale} serve --https=${toString ports.${name}} off";
-          Restart = "on-failure";
-          RestartSec = 10;
-        };
-      };
-
-      onNetwork = {
-        requires = [ "podman-network-${network}.service" ];
-        after = [ "podman-network-${network}.service" ];
-      };
     in
     {
       users.groups.stacks.gid = id;
@@ -91,23 +69,25 @@
       ];
 
       systemd.services = {
-        "podman-network-${network}" = {
-          description = "Podman network ${network}";
-          wantedBy = [ "multi-user.target" ];
+        "podman-network-${network}" = podmanNetwork.service;
+
+        podman-stacks = podmanNetwork.depend // {
+          after = podmanNetwork.depend.after ++ [ "podman-flaresolverr.service" ];
+          unitConfig.RequiresMountsFor = [ "/data" ];
+        };
+        podman-flaresolverr = podmanNetwork.depend // {
           serviceConfig = {
-            Type = "oneshot";
-            RemainAfterExit = true;
-            ExecStart = "${podman} network create --ignore ${network}";
+            MemoryMax = "2G";
+            TasksMax = 256;
           };
         };
 
-        podman-stacks = onNetwork // {
-          after = onNetwork.after ++ [ "podman-flaresolverr.service" ];
-          unitConfig.RequiresMountsFor = [ "/data" ];
+        stacks-tailscale-serve = tailscaleServe {
+          unit = "podman-stacks.service";
+          title = "Stacks";
+          port = ports.stacks;
+          inherit address;
         };
-        podman-flaresolverr = onNetwork;
-
-        stacks-tailscale-serve = serve "stacks" "Stacks";
       };
 
       services.borgmatic.configurations.home = {

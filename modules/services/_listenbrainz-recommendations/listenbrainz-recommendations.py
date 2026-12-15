@@ -10,7 +10,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import xml.etree.ElementTree as ET
 from collections import defaultdict
 from pathlib import Path
 
@@ -121,7 +120,7 @@ def resolve(releases, recordings):
     cache = json.loads(CACHE.read_text()) if CACHE.exists() else {"release": {}, "recording": {}}
     cache.setdefault("release", {})
     cache.setdefault("recording", {})
-    missing = sorted(release_id for release_id in releases if not cache["release"].get(release_id))
+    missing = sorted(release_id for release_id in releases if release_id not in cache["release"])
     for start in range(0, len(missing), 15):
         batch = missing[start:start + 15]
         query = " OR ".join("reid:" + value for value in batch)
@@ -137,7 +136,7 @@ def resolve(releases, recordings):
         cache["release"].update({value: found.get(value) for value in batch})
         save_cache(cache)
         print(f"MusicBrainz release mapping: {min(start + 15, len(missing))}/{len(missing)}", flush=True)
-    missing_recordings = sorted(recording_id for recording_id in recordings if not cache["recording"].get(recording_id))
+    missing_recordings = sorted(recording_id for recording_id in recordings if recording_id not in cache["recording"])
     for index, recording_id in enumerate(missing_recordings, 1):
         url = f"{MB}/recording/{recording_id}?" + urllib.parse.urlencode({"inc": "releases+release-groups", "fmt": "json"})
         try:
@@ -179,7 +178,7 @@ def resolve(releases, recordings):
         selected[group.get("artist") or detail["artist_id"]].add(group["group"])
     for recording_id, detail in recordings.items():
         group = cache["recording"].get(recording_id)
-        if not group or not detail["artist_id"]:
+        if not group or not (group.get("artist") or detail["artist_id"]):
             unresolved.append(f"recording {recording_id}: {detail['artist']} / {detail['album']}")
             continue
         selected[group.get("artist") or detail["artist_id"]].add(group["group"])
@@ -292,6 +291,6 @@ if __name__ == "__main__":
     arguments = parser.parse_args()
     try:
         raise SystemExit(sync(arguments.apply))
-    except (RuntimeError, urllib.error.URLError, ET.ParseError, KeyError, TypeError, StopIteration) as exc:
+    except (RuntimeError, urllib.error.URLError, KeyError, TypeError, StopIteration) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
