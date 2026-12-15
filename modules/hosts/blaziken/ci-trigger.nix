@@ -1,6 +1,7 @@
 { config, inputs, ... }:
 let
   inherit (config.meta) gerritKnownHosts domain;
+  inherit (config.flake.lib) hardenedServiceConfig;
 in
 {
   perSystem =
@@ -40,37 +41,15 @@ in
         after = [ "network.target" ];
         wantedBy = [ "multi-user.target" ];
         path = [ pkgs.openssh ];
-        serviceConfig = {
+        serviceConfig = hardenedServiceConfig // {
           User = "buildkite-agent-main";
           Group = "buildkite-agent-main";
+          ExecStart = receiver;
           Restart = "on-failure";
-          UMask = "0077";
-          NoNewPrivileges = true;
-          CapabilityBoundingSet = "";
-          ProtectSystem = "strict";
-          ProtectHome = true;
-          PrivateTmp = true;
-          PrivateDevices = true;
-          ProtectProc = "invisible";
-          ProtectClock = true;
-          ProtectHostname = true;
-          ProtectKernelTunables = true;
-          ProtectKernelModules = true;
-          ProtectKernelLogs = true;
-          ProtectControlGroups = true;
           RestrictAddressFamilies = [
             "AF_UNIX"
             "AF_INET"
             "AF_INET6"
-          ];
-          RestrictNamespaces = true;
-          RestrictRealtime = true;
-          RestrictSUIDSGID = true;
-          LockPersonality = true;
-          SystemCallArchitectures = "native";
-          SystemCallFilter = [
-            "@system-service"
-            "~@privileged @resources"
           ];
         };
         environment = {
@@ -80,7 +59,6 @@ in
           GERRIT_KNOWN_HOSTS_PATH = pkgs.writeText "gerrit-known-hosts" "${gerritKnownHosts}\n";
           GERRIT_SSH_DESTINATION = "buildkite@git.${domain}";
         };
-        script = "exec ${pkgs.python3}/bin/python ${receiver}";
       };
     };
 }

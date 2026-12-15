@@ -7,10 +7,8 @@
   ...
 }:
 let
+  inherit (config.meta) user;
   nixos = config.flake.modules.nixos;
-
-  sda = "/dev/disk/by-id/ata-HGST_HUS724020ALA640_PN2134P6HDTRJP";
-  sdb = "/dev/disk/by-id/ata-HGST_HUS724020ALA640_PN1134P6HHXZZN";
 in
 {
   flake.nixosConfigurations.blaziken = inputs.nixpkgs.lib.nixosSystem {
@@ -18,7 +16,12 @@ in
   };
 
   flake.modules.nixos.blaziken =
-    { lib, pkgs, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
     {
       imports = [
         nixos.server
@@ -26,116 +29,125 @@ in
         nixos.boot-trial
         nixos.deploy-state
       ];
-      networking.hostName = "blaziken";
 
-      system.stateVersion = "26.05";
-
-      nixpkgs.hostPlatform = "x86_64-linux";
-      hardware.enableRedistributableFirmware = true;
-
-      nix = {
-        settings.auto-optimise-store = lib.mkForce false;
-        optimise = {
-          automatic = true;
-          dates = [ "weekly" ];
-        };
+      options.blaziken.disks = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [
+          "/dev/disk/by-id/ata-HGST_HUS724020ALA640_PN2134P6HDTRJP"
+          "/dev/disk/by-id/ata-HGST_HUS724020ALA640_PN1134P6HHXZZN"
+        ];
+        description = "Physical disk device paths for blaziken's RAID1 pair.";
       };
 
-      boot = {
-        kernelPackages = pkgs.linuxPackages_latest;
-        kernelParams = [ "panic=10" ];
+      config = {
+        networking.hostName = "blaziken";
 
-        swraid = {
-          enable = true;
+        system.stateVersion = "26.05";
+
+        nixpkgs.hostPlatform = "x86_64-linux";
+        hardware.enableRedistributableFirmware = true;
+
+        nix = {
+          settings.auto-optimise-store = lib.mkForce false;
+          optimise = {
+            automatic = true;
+            dates = [ "weekly" ];
+          };
         };
 
-        initrd.availableKernelModules = [
-          "ahci"
-          "xhci_pci"
-          "usbhid"
-          "usb_storage"
-          "sd_mod"
-        ];
-        kernelModules = [ "kvm-intel" ];
+        boot = {
+          kernelPackages = pkgs.linuxPackages_latest;
+          kernelParams = [ "panic=10" ];
 
-        loader = {
-          efi = {
-            canTouchEfiVariables = false;
-            efiSysMountPoint = "/boot/efi";
-          };
-          grub = {
+          swraid = {
             enable = true;
-            efiSupport = true;
-            efiInstallAsRemovable = true;
-            devices = [
-              sda
-              sdb
-            ];
-            configurationLimit = 10;
+          };
+
+          initrd.availableKernelModules = [
+            "ahci"
+            "xhci_pci"
+            "usbhid"
+            "usb_storage"
+            "sd_mod"
+          ];
+          kernelModules = [ "kvm-intel" ];
+
+          loader = {
+            efi = {
+              canTouchEfiVariables = false;
+              efiSysMountPoint = "/boot/efi";
+            };
+            grub = {
+              enable = true;
+              efiSupport = true;
+              efiInstallAsRemovable = true;
+              devices = config.blaziken.disks;
+              configurationLimit = 10;
+            };
           };
         };
-      };
 
-      # The rescue system names the interface eth0; keep that stable.
-      networking = {
-        useDHCP = false;
-        usePredictableInterfaceNames = false;
-        nameservers = [
-          "9.9.9.9"
-          "1.1.1.1"
-          "2620:fe::fe"
-        ];
-        defaultGateway = {
-          address = "147.135.1.254";
-          interface = "eth0";
-        };
-        # http, https, gerrit over ssh
-        firewall.allowedTCPPorts = [
-          80
-          443
-          29418
-        ];
-        firewall.interfaces.tailscale0.allowedTCPPorts = [ 22 ];
-        interfaces.eth0 = {
-          ipv4.addresses = [
-            {
-              address = "147.135.1.187";
-              prefixLength = 24;
-            }
+        # The rescue system names the interface eth0; keep that stable.
+        networking = {
+          useDHCP = false;
+          usePredictableInterfaceNames = false;
+          nameservers = [
+            "9.9.9.9"
+            "1.1.1.1"
+            "2620:fe::fe"
           ];
-          ipv6.addresses = [
-            {
-              address = "2604:2dc0:100:bb::1";
-              prefixLength = 128;
-            }
+          defaultGateway = {
+            address = "147.135.1.254";
+            interface = "eth0";
+          };
+          # http, https, gerrit over ssh
+          firewall.allowedTCPPorts = [
+            80
+            443
+            29418
           ];
-          # The /128 leaves the gateway off-link, so the route needs onlink.
-          ipv6.routes = [
-            {
-              address = "::";
-              prefixLength = 0;
-              via = "2604:2dc0:100:ff:ff:ff:ff:ff";
-              options.onlink = "";
-            }
-          ];
+          firewall.interfaces.tailscale0.allowedTCPPorts = [ 22 ];
+          interfaces.eth0 = {
+            ipv4.addresses = [
+              {
+                address = "147.135.1.187";
+                prefixLength = 24;
+              }
+            ];
+            ipv6.addresses = [
+              {
+                address = "2604:2dc0:100:bb::1";
+                prefixLength = 128;
+              }
+            ];
+            # The /128 leaves the gateway off-link, so the route needs onlink.
+            ipv6.routes = [
+              {
+                address = "::";
+                prefixLength = 0;
+                via = "2604:2dc0:100:ff:ff:ff:ff:ff";
+                options.onlink = "";
+              }
+            ];
+          };
         };
-      };
 
-      # deploy-rs activates as root over sudo from evan.
-      security.sudo.wheelNeedsPassword = false;
+        # deploy-rs activates as root over sudo from evan.
+        security.sudo.wheelNeedsPassword = false;
 
-      services.openssh = {
-        enable = true;
-        openFirewall = false;
-        settings = {
-          PasswordAuthentication = false;
-          KbdInteractiveAuthentication = false;
-          PermitRootLogin = "no";
+        services.openssh = {
+          enable = true;
+          openFirewall = false;
+          settings = {
+            PasswordAuthentication = false;
+            KbdInteractiveAuthentication = false;
+            PermitRootLogin = "no";
+          };
         };
-      };
 
-      users.users.evan = {
-        openssh.authorizedKeys.keys = config.meta.user.sshKeys;
+        users.users.evan = {
+          openssh.authorizedKeys.keys = user.sshKeys;
+        };
       };
     };
 }

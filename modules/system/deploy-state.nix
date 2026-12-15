@@ -178,18 +178,46 @@
               continue
             fi
             echo "restoring $path"
-            if ! rm -rf -- "$path"; then
-              echo "rm -rf -- $path failed; expected the path to be removed before it is restored. Fix the permissions, then run: rm -rf -- $path && cp -a -- $source $path" >&2
-              status=1
-              continue
-            fi
             if [ -e "$source.absent" ]; then
+              if ! rm -rf -- "$path"; then
+                echo "rm -rf -- $path failed; expected the path to be removed. Fix the permissions, then run: rm -rf -- $path" >&2
+                status=1
+              fi
               continue
             fi
-            if ! mkdir -p -- "$(dirname "$path")" || ! cp -a -- "$source" "$path"; then
-              echo "cp -a -- $source $path failed; expected a full restore of $path. Free space or fix the permissions, then run: rm -rf -- $path && cp -a -- $source $path" >&2
+            parent=$(dirname "$path")
+            if ! mkdir -p -- "$parent"; then
+              echo "mkdir -p -- $parent failed; expected the parent directory for $path. Fix the permissions, then run deploy-state-restore $dir again" >&2
               status=1
+              continue
             fi
+            staging="$path.rollback-new.$$"
+            backup_old="$path.rollback-old.$$"
+            rm -rf -- "$staging" "$backup_old"
+            if ! cp -a -- "$source" "$staging"; then
+              rm -rf -- "$staging"
+              echo "cp -a -- $source $staging failed; expected a full copy before replacing $path ($path was left untouched). Free space or fix the permissions, then run deploy-state-restore $dir again" >&2
+              status=1
+              continue
+            fi
+            if [ -e "$path" ] || [ -L "$path" ]; then
+              if ! mv -- "$path" "$backup_old"; then
+                rm -rf -- "$staging"
+                echo "mv -- $path $backup_old failed; $path was left untouched. Fix the permissions, then run deploy-state-restore $dir again" >&2
+                status=1
+                continue
+              fi
+            fi
+            if ! mv -- "$staging" "$path"; then
+              if [ -e "$backup_old" ] || [ -L "$backup_old" ]; then
+                mv -- "$backup_old" "$path" || true
+              fi
+              rm -rf -- "$staging"
+              echo "mv -- $staging $path failed; restored $path from $backup_old. Fix the permissions, then run deploy-state-restore $dir again" >&2
+              status=1
+              continue
+            fi
+            rm -rf -- "$backup_old"
           done
           exit "$status"
         '';

@@ -91,7 +91,6 @@ in
       };
 
       services.borgmatic.configurations.home = {
-        source_directories = [ "/var/lib/roundcube" ];
         commands = [
           {
             before = "action";

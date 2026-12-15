@@ -1,6 +1,7 @@
 { config, inputs, ... }:
 let
   inherit (config.meta) secrets domain;
+  inherit (config.flake.lib) hardenedServiceConfig;
   port = 7200;
 in
 {
@@ -37,36 +38,16 @@ in
           TRUST_PROXY = "true";
           WEB_APP_DIR = "${crosspointSync}/share/crosspoint-sync/web";
         };
-        serviceConfig = {
+        serviceConfig = hardenedServiceConfig // {
           ExecStart = start;
           LoadCredential = "token-enc-key:${config.age.secrets.crosspoint-sync-key.path}";
           DynamicUser = true;
           StateDirectory = "crosspoint-sync";
           Restart = "on-failure";
-          ProtectSystem = "strict";
-          ProtectHome = true;
-          PrivateTmp = true;
-          PrivateDevices = true;
-          NoNewPrivileges = true;
-          ProtectKernelTunables = true;
-          ProtectKernelModules = true;
-          ProtectKernelLogs = true;
-          ProtectControlGroups = true;
-          ProtectClock = true;
-          ProtectHostname = true;
-          ProtectProc = "invisible";
-          ProcSubset = "pid";
-          RestrictNamespaces = true;
-          RestrictSUIDSGID = true;
-          RestrictRealtime = true;
-          LockPersonality = true;
-          UMask = "0077";
-          CapabilityBoundingSet = "";
           RestrictAddressFamilies = [
             "AF_INET"
             "AF_INET6"
           ];
-          SystemCallFilter = [ "@system-service" ];
         };
       };
 
@@ -93,8 +74,8 @@ in
           '';
         };
         # Registration happens through localhost only.
-        locations."= /users/create".return = "404";
-        locations."= /auth/signup".return = "404";
+        locations."~* ^/users/create/?$".return = "404";
+        locations."~* ^/auth/signup/?$".return = "404";
       };
     };
 }

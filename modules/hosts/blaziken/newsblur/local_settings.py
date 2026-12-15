@@ -5,11 +5,11 @@ DEBUG_ASSETS = False
 DEBUG_QUERIES = False
 SENTRY_DSN = ""
 
-NEWSBLUR_URL = "https://news.pis.fyi"
-SESSION_COOKIE_DOMAIN = "news.pis.fyi"
+NEWSBLUR_URL = "https://news.@domain@"
+SESSION_COOKIE_DOMAIN = "news.@domain@"
 CSRF_COOKIE_SECURE = True
-IMAGES_URL = "https://news.pis.fyi/imageproxy"
-PUSH_DOMAIN = "news.pis.fyi"
+IMAGES_URL = "https://news.@domain@/imageproxy"
+PUSH_DOMAIN = "news.@domain@"
 ENABLE_PUSH = True
 
 DATABASES = {
@@ -25,10 +25,10 @@ EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 EMAIL_HOST = "10.89.10.1"
 EMAIL_PORT = 25
 EMAIL_USE_TLS = False
-HELLO_EMAIL = "news@pis.fyi"
-SERVER_EMAIL = "news@pis.fyi"
-DEFAULT_FROM_EMAIL = "NewsBlur <news@pis.fyi>"
-ADMINS = (("Evan Riley", "evan@evanriley.com"),)
+HELLO_EMAIL = "news@@domain@"
+SERVER_EMAIL = "news@@domain@"
+DEFAULT_FROM_EMAIL = "NewsBlur <news@@domain@>"
+ADMINS = (("@userFullName@", "@userEmail@"),)
 
 AUTO_PREMIUM_NEW_USERS = True
 AUTO_ENABLE_NEW_USERS = True

@@ -1,6 +1,7 @@
 { config, inputs, ... }:
 let
   inherit (config.meta) ciBuilderStartupScript;
+  inherit (config.flake.lib) hardenedServiceConfig;
   fallbackDir = "/run/ci-spot-fallback";
 in
 {
@@ -46,40 +47,17 @@ in
           CI_BUILDER_STARTUP_SCRIPT = "${ciBuilderStartupScript}";
           CI_SPOT_FALLBACK_REQUEST = "${fallbackDir}/request";
         };
-        serviceConfig = {
+        serviceConfig = hardenedServiceConfig // {
           User = mainAgent;
           Group = mainAgent;
           ExecStart = poller;
           Restart = "always";
           RestartSec = 30;
-          UMask = "0077";
-          NoNewPrivileges = true;
-          CapabilityBoundingSet = "";
-          ProtectSystem = "strict";
           ReadWritePaths = [ fallbackDir ];
-          ProtectHome = true;
-          PrivateTmp = true;
-          PrivateDevices = true;
-          ProtectProc = "invisible";
-          ProtectClock = true;
-          ProtectHostname = true;
-          ProtectKernelTunables = true;
-          ProtectKernelModules = true;
-          ProtectKernelLogs = true;
-          ProtectControlGroups = true;
           RestrictAddressFamilies = [
             "AF_UNIX"
             "AF_INET"
             "AF_INET6"
-          ];
-          RestrictNamespaces = true;
-          RestrictRealtime = true;
-          RestrictSUIDSGID = true;
-          LockPersonality = true;
-          SystemCallArchitectures = "native";
-          SystemCallFilter = [
-            "@system-service"
-            "~@privileged @resources"
           ];
         };
       };

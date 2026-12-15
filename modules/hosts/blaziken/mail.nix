@@ -89,24 +89,31 @@ in
         '';
       };
 
-      services.postfix.settings.main = {
-        smtpd_sasl_auth_enable = lib.mkForce false;
-        smtpd_restriction_classes = [ "owner_relay" ];
-        owner_relay = [
-          "permit_mynetworks"
-          "reject"
-        ];
-        smtpd_relay_restrictions = lib.mkForce [
-          "permit_sasl_authenticated"
-          "check_recipient_access inline:{${user.email}=owner_relay}"
-          "reject_unauth_destination"
-        ];
-        mynetworks = [
-          "127.0.0.0/8"
-          "[::1]/128"
-        ];
-        authorized_submit_users = [ "root" ];
-      };
+      services.postfix.settings.main =
+        let
+          ownerDomain = lib.last (lib.splitString "@" user.email);
+          localOwnerRelay = !(builtins.elem ownerDomain domains);
+        in
+        {
+          smtpd_sasl_auth_enable = lib.mkForce false;
+          smtpd_relay_restrictions = lib.mkForce (
+            [ "permit_sasl_authenticated" ]
+            ++ lib.optional localOwnerRelay "check_recipient_access inline:{${user.email}=owner_relay}"
+            ++ [ "reject_unauth_destination" ]
+          );
+          mynetworks = [
+            "127.0.0.0/8"
+            "[::1]/128"
+          ];
+          authorized_submit_users = [ "root" ];
+        }
+        // lib.optionalAttrs localOwnerRelay {
+          smtpd_restriction_classes = [ "owner_relay" ];
+          owner_relay = [
+            "permit_mynetworks"
+            "reject"
+          ];
+        };
 
       services.kresd.extraConfig = ''
         policy.add(policy.suffix(policy.STUB('100.100.100.100'), { todname('ts.net.') }))

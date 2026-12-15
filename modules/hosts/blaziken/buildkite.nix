@@ -7,6 +7,7 @@ let
     projects
     buildkiteJobPackages
     ;
+  inherit (config.flake.lib) hardenedServiceConfig;
   mirroredProjects = builtins.filter (project: project ? mirror) projects;
   mirrorKeySecret = project: "${project.name}-mirror-key";
   untrustedAgent = "buildkite-agent-blaziken";
@@ -428,10 +429,12 @@ in
       };
 
       loopbackAllowedPorts = "53,443,29418";
-      blockLoopbackRules = map (
-        agent:
-        "OUTPUT -o lo -p tcp -m tcp --dport 1:32767 --syn -m multiport ! --dports ${loopbackAllowedPorts} -m owner --uid-owner ${agent} -j REJECT --reject-with tcp-reset"
-      ) agents;
+      agentFirewallRules = lib.concatMap (agent: [
+        "OUTPUT -o lo -p tcp -m tcp --syn -m multiport ! --dports ${loopbackAllowedPorts} -m owner --uid-owner ${agent} -j REJECT --reject-with tcp-reset"
+        "OUTPUT -o lo -p udp -m udp ! --dport 53 -m owner --uid-owner ${agent} -j REJECT"
+        "OUTPUT -o podman-nb -m owner --uid-owner ${agent} -j REJECT"
+        "OUTPUT -o tailscale0 -m owner --uid-owner ${agent} -j REJECT"
+      ]) agents;
       firewallTools = [
         "iptables"
         "ip6tables"
@@ -575,13 +578,18 @@ in
               "network-online.target"
               "gerrit.service"
             ];
-            serviceConfig = {
+            serviceConfig = hardenedServiceConfig // {
               Type = "oneshot";
               User = mainAgent;
               Group = mainAgent;
               ExecStartPre = lib.getExe waitForGerrit;
               ExecStart = "${weeklyBuild}/bin/ci-weekly";
               TimeoutStartSec = "6h";
+              RestrictAddressFamilies = [
+                "AF_UNIX"
+                "AF_INET"
+                "AF_INET6"
+              ];
             };
           };
 
@@ -599,13 +607,19 @@ in
               FLAKE_UPDATE_WORKDIR = "${mainHome}/flake-update";
               FLAKE_UPDATE_REVIEWER = "evan";
             };
-            serviceConfig = {
+            serviceConfig = hardenedServiceConfig // {
               Type = "oneshot";
               User = mainAgent;
               Group = mainAgent;
               ExecStartPre = lib.getExe waitForGerrit;
               ExecStart = "${flakeUpdate}/bin/ci-flake-update";
               TimeoutStartSec = "2h";
+              ReadWritePaths = [ mainHome ];
+              RestrictAddressFamilies = [
+                "AF_UNIX"
+                "AF_INET"
+                "AF_INET6"
+              ];
             };
           };
         }
@@ -628,8 +642,8 @@ in
       };
 
       networking.firewall = {
-        extraCommands = lib.concatMapStrings insertRule blockLoopbackRules;
-        extraStopCommands = lib.concatMapStrings deleteRule blockLoopbackRules;
+        extraCommands = lib.concatMapStrings insertRule agentFirewallRules;
+        extraStopCommands = lib.concatMapStrings deleteRule agentFirewallRules;
       };
 
       nix.settings = {

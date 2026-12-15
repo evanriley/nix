@@ -1,6 +1,8 @@
 { config, ... }:
 let
-  inherit (config.meta) domain;
+  inherit (config.meta) domain user;
+  inherit (config.flake.lib) hardenedServiceConfig;
+  oauth2Helper = import ./_oauth2-proxy.nix;
   oauth2ProxyPort = 4181;
   oauth2ProxyClientSecret = "/run/oauth2-proxy-rspamd/client-secret";
 in
@@ -13,32 +15,24 @@ in
       ...
     }:
     let
-      mainProxy = config.services.oauth2-proxy;
       oauth2ProxyAddress = "127.0.0.1:${toString oauth2ProxyPort}";
-      authenticatedEmails = pkgs.writeText "authenticated-emails" mainProxy.email.addresses;
+      authenticatedEmails = pkgs.writeText "authenticated-emails" user.email;
       oauth2ProxyFlags = [
-        "--provider=${mainProxy.provider}"
-        "--oidc-issuer-url=${mainProxy.oidcIssuerUrl}"
-        "--client-id=${mainProxy.clientID}"
+        "--provider=oidc"
+        "--oidc-issuer-url=${oauth2Helper.oidcIssuerUrl domain}"
+        "--client-id=${oauth2Helper.clientID}"
         "--client-secret-file=${oauth2ProxyClientSecret}"
         "--cookie-secret-file=%d/cookie-secret"
         "--redirect-url=https://rspamd.${domain}/oauth2/callback"
-        "--proxy-prefix=${mainProxy.proxyPrefix}"
+        "--proxy-prefix=/oauth2"
         "--http-address=http://${oauth2ProxyAddress}"
-        "--cookie-name=${mainProxy.cookie.name}"
-        "--cookie-expire=${mainProxy.cookie.expire}"
-        "--cookie-secure=${lib.boolToString mainProxy.cookie.secure}"
-        "--cookie-httponly=${lib.boolToString mainProxy.cookie.httpOnly}"
+        "--cookie-secure=true"
+        "--cookie-httponly=true"
         "--authenticated-emails-file=${authenticatedEmails}"
-        "--approval-prompt=${mainProxy.approvalPrompt}"
-        "--reverse-proxy=${lib.boolToString mainProxy.reverseProxy}"
-        "--pass-access-token=${lib.boolToString mainProxy.passAccessToken}"
-        "--pass-basic-auth=${lib.boolToString mainProxy.passBasicAuth}"
-        "--pass-host-header=${lib.boolToString mainProxy.passHostHeader}"
-        "--set-xauthrequest=${lib.boolToString mainProxy.setXauthrequest}"
-        "--request-logging=${lib.boolToString mainProxy.requestLogging}"
-      ]
-      ++ map (ip: "--trusted-proxy-ip=${ip}") mainProxy.trustedProxyIP;
+        "--approval-prompt=auto"
+        "--reverse-proxy=true"
+        "--trusted-proxy-ip=127.0.0.1"
+      ];
     in
     {
       services.nginx.virtualHosts."rspamd.${domain}" = {
@@ -93,10 +87,9 @@ in
           "pocket-id.service"
         ];
         startLimitIntervalSec = 0;
-        serviceConfig = {
-          User = "oauth2-proxy";
-          Group = "oauth2-proxy";
-          ExecStart = "${lib.getExe mainProxy.package} ${lib.escapeShellArgs oauth2ProxyFlags}";
+        serviceConfig = hardenedServiceConfig // {
+          DynamicUser = true;
+          ExecStart = "${lib.getExe pkgs.oauth2-proxy} ${lib.escapeShellArgs oauth2ProxyFlags}";
           Restart = "always";
           RestartSec = "5s";
           RuntimeDirectory = "oauth2-proxy-rspamd";
@@ -105,46 +98,18 @@ in
             "git-bug-oidc-secret:${config.age.secrets.git-bug-oidc-secret.path}"
             "cookie-secret:${config.age.secrets.oauth2-proxy-cookie-secret.path}"
           ];
-          UMask = "0077";
-          NoNewPrivileges = true;
-          CapabilityBoundingSet = "";
-          ProtectSystem = "strict";
-          ProtectHome = true;
-          PrivateTmp = true;
-          PrivateDevices = true;
-          ProtectProc = "invisible";
-          ProtectClock = true;
-          ProtectHostname = true;
-          ProtectKernelTunables = true;
-          ProtectKernelModules = true;
-          ProtectKernelLogs = true;
-          ProtectControlGroups = true;
           RestrictAddressFamilies = [
             "AF_UNIX"
             "AF_INET"
             "AF_INET6"
           ];
-          RestrictNamespaces = true;
-          RestrictRealtime = true;
-          RestrictSUIDSGID = true;
-          LockPersonality = true;
-          SystemCallArchitectures = "native";
-          SystemCallFilter = [
-            "@system-service"
-            "~@privileged @resources"
-          ];
         };
         # oauth2-proxy sends the client secret file verbatim, trailing newline
         # included.
-        preStart = ''
-          oidc_secret="$(< "$CREDENTIALS_DIRECTORY/git-bug-oidc-secret")"
-          if [[ ! "$oidc_secret" =~ ^[A-Za-z0-9]+$ ]]; then
-            echo "${config.age.secrets.git-bug-oidc-secret.path} is not an alphanumeric client secret; expected the secret Pocket ID shows for the git-bug client. Re-encrypt git-bug-oidc-secret.age with it." >&2
-            exit 1
-          fi
-          umask 077
-          printf '%s' "$oidc_secret" > ${oauth2ProxyClientSecret}
-        '';
+        preStart = oauth2Helper.oidcSecretPreStart {
+          secretPath = config.age.secrets.git-bug-oidc-secret.path;
+          clientSecretPath = oauth2ProxyClientSecret;
+        };
         restartTriggers = [
           (builtins.hashFile "sha256" config.age.secrets.git-bug-oidc-secret.file)
           (builtins.hashFile "sha256" config.age.secrets.oauth2-proxy-cookie-secret.file)

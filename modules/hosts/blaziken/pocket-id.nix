@@ -41,7 +41,7 @@ in
           '';
         };
         # Until the first user exists, this endpoint makes anyone who calls it an admin.
-        locations."= /api/signup/setup".return = "404";
+        locations."~* ^/api/signup/setup/?$".return = "404";
       };
     };
 }

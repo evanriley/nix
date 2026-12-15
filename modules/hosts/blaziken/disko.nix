@@ -33,45 +33,47 @@ let
   };
 in
 {
-  flake.modules.nixos.blaziken = {
-    imports = [ inputs.disko.nixosModules.disko ];
+  flake.modules.nixos.blaziken =
+    { config, ... }:
+    {
+      imports = [ inputs.disko.nixosModules.disko ];
 
-    disko.devices = {
-      disk = {
-        sda = disk "/dev/disk/by-id/ata-HGST_HUS724020ALA640_PN2134P6HDTRJP";
-        sdb = disk "/dev/disk/by-id/ata-HGST_HUS724020ALA640_PN1134P6HHXZZN";
-      };
-      mdadm = {
-        esp = {
-          type = "mdadm";
-          level = 1;
-          metadata = "1.0";
-          content = {
-            type = "filesystem";
-            format = "vfat";
-            extraArgs = [
-              "-n"
-              "BLZKN-ESP"
-            ];
-            mountpoint = "/boot/efi";
-            mountOptions = [ "umask=0077" ];
-          };
+      disko.devices = {
+        disk = {
+          sda = disk (builtins.elemAt config.blaziken.disks 0);
+          sdb = disk (builtins.elemAt config.blaziken.disks 1);
         };
-        root = {
-          type = "mdadm";
-          level = 1;
-          content = {
-            type = "filesystem";
-            format = "ext4";
-            extraArgs = [
-              "-L"
-              "blaziken"
-            ];
-            mountpoint = "/";
-            mountOptions = [ "noatime" ];
+        mdadm = {
+          esp = {
+            type = "mdadm";
+            level = 1;
+            metadata = "1.0";
+            content = {
+              type = "filesystem";
+              format = "vfat";
+              extraArgs = [
+                "-n"
+                "BLZKN-ESP"
+              ];
+              mountpoint = "/boot/efi";
+              mountOptions = [ "umask=0077" ];
+            };
+          };
+          root = {
+            type = "mdadm";
+            level = 1;
+            content = {
+              type = "filesystem";
+              format = "ext4";
+              extraArgs = [
+                "-L"
+                "blaziken"
+              ];
+              mountpoint = "/";
+              mountOptions = [ "noatime" ];
+            };
           };
         };
       };
     };
-  };
 }

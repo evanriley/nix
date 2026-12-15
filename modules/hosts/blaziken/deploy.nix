@@ -181,7 +181,7 @@ in
             local snapshot_units
             mapfile -t snapshot_units < <(deploy-state-units "$state_snapshot" || true)
             if [ "''${#snapshot_units[@]}" -gt 0 ]; then
-              systemctl start -- "''${snapshot_units[@]}" || true
+              systemctl start -- "''${snapshot_units[@]}" default.target || true
             fi
           }
 

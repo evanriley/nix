@@ -1,6 +1,7 @@
 { config, lib, ... }:
 let
   inherit (config.meta) secrets domain;
+  inherit (config.flake.lib) hardenedServiceConfig;
   nixos = config.flake.modules.nixos;
   changesQuery = "q/status:open+-is:wip";
   oauthProviderSection = "gerrit-oauth-provider-discovery-oauth";
@@ -133,36 +134,12 @@ in
           GIT_CONFIG_KEY_0 = "safe.directory";
           GIT_CONFIG_VALUE_0 = "*";
         };
-        serviceConfig = {
+        serviceConfig = hardenedServiceConfig // {
           SupplementaryGroups = [ "gerrit" ];
           TemporaryFileSystem = "/var/lib/gerrit:ro";
           BindReadOnlyPaths = [ "/var/lib/gerrit/git" ];
-          UMask = "0077";
-          NoNewPrivileges = true;
-          CapabilityBoundingSet = "";
-          ProtectSystem = "strict";
-          ProtectHome = true;
-          PrivateTmp = true;
-          PrivateDevices = true;
           PrivateNetwork = true;
-          ProtectProc = "invisible";
-          ProcSubset = "pid";
-          ProtectClock = true;
-          ProtectHostname = true;
-          ProtectKernelTunables = true;
-          ProtectKernelModules = true;
-          ProtectKernelLogs = true;
-          ProtectControlGroups = true;
           RestrictAddressFamilies = [ "AF_UNIX" ];
-          RestrictNamespaces = true;
-          RestrictRealtime = true;
-          RestrictSUIDSGID = true;
-          LockPersonality = true;
-          SystemCallArchitectures = "native";
-          SystemCallFilter = [
-            "@system-service"
-            "~@privileged @resources"
-          ];
         };
       };
 

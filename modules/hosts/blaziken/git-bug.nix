@@ -1,6 +1,8 @@
 { config, ... }:
 let
   inherit (config.meta) user secrets domain;
+  inherit (config.flake.lib) hardenedServiceConfig;
+  oauth2Helper = import ./_oauth2-proxy.nix;
   origin = "/var/lib/gerrit/git/maybe.git";
   editClone = "/var/lib/git-bug/maybe";
   publicClone = "/var/lib/git-bug-public/public";
@@ -48,32 +50,9 @@ in
         GIT_CONFIG_VALUE_0 = path;
       };
 
-      sandbox = {
-        NoNewPrivileges = true;
-        CapabilityBoundingSet = "";
-        ProtectSystem = "strict";
-        ProtectHome = true;
-        PrivateTmp = true;
-        PrivateDevices = true;
-        ProtectProc = "invisible";
-        ProcSubset = "pid";
-        ProtectClock = true;
-        ProtectHostname = true;
-        ProtectKernelTunables = true;
-        ProtectKernelModules = true;
-        ProtectKernelLogs = true;
-        ProtectControlGroups = true;
-        RestrictNamespaces = true;
-        RestrictRealtime = true;
-        RestrictSUIDSGID = true;
-        LockPersonality = true;
-        MemoryDenyWriteExecute = true;
-        SystemCallArchitectures = "native";
-        SystemCallFilter = [
-          "@system-service"
-          "~@privileged @resources"
-        ];
+      sandbox = hardenedServiceConfig // {
         UMask = "0027";
+        MemoryDenyWriteExecute = true;
         TemporaryFileSystem = "/var/lib/gerrit:ro";
       };
 
@@ -146,8 +125,6 @@ in
       };
       users.groups.git-bug-public = { };
 
-      systemd.tmpfiles.rules = [ "R /var/lib/git-bug/public - - - -" ];
-
       # git-bug 0.11's repository browser cannot read bare repositories, so the
       # web UI runs on a clone of the monorepo. Issues are stored in the
       # refs/bugs and refs/identities namespaces. git-bug pull merges diverged
@@ -160,19 +137,19 @@ in
         clone = editClone;
         port = editPort;
         extraArgs = "";
-        restartSec = "30s";
+        restartSec = "1s";
         runtimeMaxSec = "1h";
         preStart = ''
           ${refreshClone editClone}
-          git config user.name "Evan Riley"
-          git config user.email "evan@evanriley.com"
+          git config user.name "${user.fullName}"
+          git config user.email "${user.email}"
           if [ -z "$(${gitBug}/bin/git-bug user ls 2>/dev/null)" ]; then
             ${gitBug}/bin/git-bug user new --non-interactive \
-              --name "Evan Riley" \
-              --email evan@evanriley.com
+              --name "${user.fullName}" \
+              --email "${user.email}"
           elif ! git config --get git-bug.identity >/dev/null; then
             # A fresh clone has the identities but no default identity set.
-            ID=$(${gitBug}/bin/git-bug user ls | awk '/Evan Riley/ {print $1; exit}')
+            ID=$(${gitBug}/bin/git-bug user ls | awk -v name="${user.fullName}" 'index($0, name) {print $1; exit}')
             ${gitBug}/bin/git-bug user adopt "$ID"
           fi
           ${gitBug}/bin/git-bug pull origin
@@ -243,11 +220,6 @@ in
         };
       };
 
-      services.anubis.instances.bugs = {
-        group = "nginx";
-        settings.TARGET = "http://127.0.0.1:${toString editPort}";
-      };
-
       services.anubis.instances.bugs-public = {
         group = "nginx";
         settings.TARGET = "http://127.0.0.1:${toString publicPort}";
@@ -260,8 +232,8 @@ in
         enable = true;
         httpAddress = "http://127.0.0.1:${toString oauth2ProxyPort}";
         provider = "oidc";
-        oidcIssuerUrl = "https://id.${domain}";
-        clientID = "bce6d24c-8e70-4520-a5b6-adca7160fa77";
+        oidcIssuerUrl = oauth2Helper.oidcIssuerUrl domain;
+        inherit (oauth2Helper) clientID;
         redirectURL = "https://bugs-edit.${domain}/oauth2/callback";
         approvalPrompt = "auto";
         email.addresses = user.email;
@@ -294,15 +266,10 @@ in
         };
         # oauth2-proxy sends the client secret file verbatim, trailing newline
         # included.
-        preStart = ''
-          oidc_secret="$(< "$CREDENTIALS_DIRECTORY/git-bug-oidc-secret")"
-          if [[ ! "$oidc_secret" =~ ^[A-Za-z0-9]+$ ]]; then
-            echo "${config.age.secrets.git-bug-oidc-secret.path} is not an alphanumeric client secret; expected the secret Pocket ID shows for the git-bug client. Re-encrypt git-bug-oidc-secret.age with it." >&2
-            exit 1
-          fi
-          umask 077
-          printf '%s' "$oidc_secret" > ${oauth2ProxyClientSecret}
-        '';
+        preStart = oauth2Helper.oidcSecretPreStart {
+          secretPath = config.age.secrets.git-bug-oidc-secret.path;
+          clientSecretPath = oauth2ProxyClientSecret;
+        };
         restartTriggers = [
           (builtins.hashFile "sha256" config.age.secrets.git-bug-oidc-secret.file)
           (builtins.hashFile "sha256" config.age.secrets.oauth2-proxy-cookie-secret.file)
@@ -320,7 +287,7 @@ in
         forceSSL = true;
         useACMEHost = domain;
         locations."/" = {
-          proxyPass = "http://unix:/run/anubis/anubis-bugs/anubis.sock";
+          proxyPass = "http://127.0.0.1:${toString editPort}";
           proxyWebsockets = true;
         };
       };

@@ -1,6 +1,6 @@
 { config, ... }:
 let
-  inherit (config.meta) secrets domain;
+  inherit (config.meta) secrets domain user;
 in
 {
   flake.modules.nixos.blaziken =
@@ -32,6 +32,12 @@ in
         imageproxy = "ghcr.io/willnorris/imageproxy:v0.11.2@sha256:72cac7ca33a6a3ccd64257e96beda5d59f6d7359152054540dd5fba8316cad24";
       };
 
+      localSettings = pkgs.replaceVars ./newsblur/local_settings.py {
+        inherit domain;
+        userFullName = user.fullName;
+        userEmail = user.email;
+      };
+
       src = pkgs.applyPatches {
         name = "newsblur-source";
         src = pkgs.fetchFromGitHub {
@@ -48,7 +54,7 @@ in
           ./newsblur/webfeed-body.patch
         ];
         postPatch = ''
-          cp ${./newsblur/local_settings.py} newsblur_web/local_settings.py
+          cp ${localSettings} newsblur_web/local_settings.py
           cp ${./newsblur/gunicorn_local.py} config/gunicorn_local.py
           mkdir -p static .prom_cache node/originals
         '';
@@ -56,7 +62,7 @@ in
 
       podman = lib.getExe config.virtualisation.podman.package;
       chown = lib.getExe' pkgs.coreutils "chown";
-      user = "${toString id}:${toString id}";
+      containerUser = "${toString id}:${toString id}";
       envFile = config.age.secrets.newsblur-env.path;
       anthropicKeyFile = config.age.secrets.anthropic-key.path;
 
@@ -87,7 +93,8 @@ in
       ];
       app = cmd: {
         image = images.python;
-        inherit user cmd;
+        user = containerUser;
+        inherit cmd;
         environment = appEnvironment;
         environmentFiles = [ envFile ];
         volumes = appVolumes;
@@ -105,7 +112,7 @@ in
       ];
       setup = pkgs.writeShellScript "newsblur-setup" ''
         exec ${podman} run --rm --replace --name=newsblur-setup \
-          --user ${user} \
+          --user ${containerUser} \
           ${lib.escapeShellArgs bridgeOptions} \
           ${lib.escapeShellArgs (lib.mapAttrsToList (name: value: "-e=${name}=${value}") appEnvironment)} \
           -e PATH=/venv/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${pkgs.terser}/bin \
@@ -260,7 +267,7 @@ in
 
       services.redis.servers.newsblur = {
         enable = true;
-        bind = null;
+        bind = "10.89.10.1";
         port = ports.redis;
         databases = 16;
         appendOnly = false;
@@ -302,7 +309,9 @@ in
               "discovery.type" = "single-node";
               "xpack.security.enabled" = "false";
               "network.host" = "0.0.0.0";
-              "cluster.routing.allocation.disk.threshold_enabled" = "false";
+              "cluster.routing.allocation.disk.watermark.low" = "90%";
+              "cluster.routing.allocation.disk.watermark.high" = "95%";
+              "cluster.routing.allocation.disk.watermark.flood_stage" = "97%";
               ES_JAVA_OPTS = "-Xms1g -Xmx1g";
             };
             volumes = [ "${stateDir}/elasticsearch:/usr/share/elasticsearch/data" ];
@@ -336,7 +345,7 @@ in
           ];
           newsblur-node = {
             image = images.node;
-            inherit user;
+            user = containerUser;
             cmd = [
               "node"
               "newsblur.js"
@@ -416,6 +425,10 @@ in
             ExecStart = setup;
             TimeoutStartSec = "30min";
           };
+        };
+        redis-newsblur = {
+          requires = [ "podman-newsblur-mongo.service" ];
+          after = [ "podman-newsblur-mongo.service" ];
         };
         podman-newsblur-mongo = afterNetwork // {
           preStart = lib.mkBefore ''

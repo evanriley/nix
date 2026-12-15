@@ -2,11 +2,6 @@
 let
   inherit (config.meta) secrets domain;
 
-  disks = [
-    "/dev/disk/by-id/ata-HGST_HUS724020ALA640_PN2134P6HDTRJP"
-    "/dev/disk/by-id/ata-HGST_HUS724020ALA640_PN1134P6HHXZZN"
-  ];
-
   units = [
     "nginx.service"
     "gerrit.service"
@@ -22,7 +17,6 @@ let
     "anubis-homepage.service"
     "anubis-code.service"
     "anubis-git.service"
-    "anubis-bugs.service"
     "anubis-bugs-public.service"
     "anubis-search.service"
     "buildkite-agent-blaziken.service"
@@ -336,10 +330,14 @@ in
           done
 
           dnsbl_failures=()
+          dnsbl_query_failed=0
           check_blocklist() {
             local address="$1" name="$2" zone="$3" answer
             local -a answers=() refused=() listed=()
-            mapfile -t answers < <(dig +short +time=5 +tries=1 @127.0.0.1 "$name" A || true)
+            if ! mapfile -t answers < <(dig +short +time=5 +tries=1 @127.0.0.1 "$name" A); then
+              dnsbl_query_failed=1
+              return
+            fi
             for answer in "''${answers[@]}"; do
               if [[ "$answer" =~ ^127\.255\.255\.[0-9]+$ ]]; then
                 refused+=("$answer")
@@ -375,14 +373,16 @@ in
                 ]
               }\n"
             ) blocklistQueries}
-            dnsbl_tmp="$(mktemp "$dnsbl_cache.XXXXXX")"
             if [ "''${#dnsbl_failures[@]}" -gt 0 ]; then
+              dnsbl_tmp="$(mktemp "$dnsbl_cache.XXXXXX")"
               printf '%s\n' "''${dnsbl_failures[@]}" > "$dnsbl_tmp"
+              mv -f "$dnsbl_tmp" "$dnsbl_cache"
               failures+=("''${dnsbl_failures[@]}")
-            else
+            elif [ "$dnsbl_query_failed" -eq 0 ]; then
+              dnsbl_tmp="$(mktemp "$dnsbl_cache.XXXXXX")"
               : > "$dnsbl_tmp"
+              mv -f "$dnsbl_tmp" "$dnsbl_cache"
             fi
-            mv -f "$dnsbl_tmp" "$dnsbl_cache"
           fi
 
           ${report "${heartbeatPing}/bin/healthchecks-heartbeat-ping"}
@@ -398,7 +398,7 @@ in
         text = ''
           failures=()
 
-          for disk in ${lib.escapeShellArgs disks}; do
+          for disk in ${lib.escapeShellArgs config.blaziken.disks}; do
             if ! output="$(smartctl -H "$disk" 2>&1)"; then
               failures+=("smartctl -H $disk failed: $output")
             fi
