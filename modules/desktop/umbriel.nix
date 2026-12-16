@@ -29,7 +29,6 @@ in
   flake.modules.homeManager.umbriel =
     { config, lib, ... }:
     let
-      bin = "${config.home.homeDirectory}/.local/bin";
       workspaces = [
         "web"
         "social"
@@ -166,9 +165,18 @@ in
           ) workspaces;
 
           scratchpad = [
-            { name = "btop"; }
-            { name = "rmpc"; }
-            { name = "aerc"; }
+            {
+              name = "btop";
+              spawn_when_empty = "foot --app-id=scratch_btop btop";
+            }
+            {
+              name = "rmpc";
+              spawn_when_empty = "foot --app-id=scratch_rmpc rmpc";
+            }
+            {
+              name = "aerc";
+              spawn_when_empty = "foot --app-id=scratch_aerc aerc";
+            }
           ];
 
           # std::regex has no (?i); spell out case variants.
@@ -249,15 +257,15 @@ in
             "Mod+Shift+E" = noctalia "panel-toggle session";
             "Ctrl+Alt+Delete" = noctalia "panel-toggle session";
             "Mod+Alt+L" = noctalia "session lock";
-            "Mod+Ctrl+T" = spawn "${bin}/desktopctl scratch btop";
-            "Mod+Ctrl+R" = spawn "${bin}/desktopctl scratch rmpc";
-            "Mod+Ctrl+E" = spawn "${bin}/desktopctl scratch aerc";
+            "Mod+Ctrl+T" = "scratchpad-toggle btop";
+            "Mod+Ctrl+R" = "scratchpad-toggle rmpc";
+            "Mod+Ctrl+E" = "scratchpad-toggle aerc";
             "Mod+Ctrl+N" = noctalia "panel-toggle control-center notifications";
             "Mod+Ctrl+B" = noctalia "bar-toggle";
             "Mod+Alt+V" = noctalia "panel-toggle clipboard";
             "Print" = noctalia "screenshot-region";
             "Ctrl+Print" = noctalia "screenshot-fullscreen";
-            "Alt+Print" = spawn "${bin}/desktopctl screenshot window";
+            "Alt+Print" = noctalia "screenshot-window";
 
             "Mod+O" = "overview-toggle";
             "Mod+Q" = "window-close";

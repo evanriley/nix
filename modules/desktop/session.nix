@@ -24,45 +24,16 @@ let
     };
 in
 { config, ... }:
-let
-  inherit (config.flake.lib) mkScript umbrielPackage;
-in
 {
   flake.lib = { inherit sessionService; };
 
   flake.modules.homeManager.session =
-    {
-      config,
-      lib,
-      pkgs,
-      ...
-    }:
-    let
-      desktopctl = lib.getExe (
-        mkScript pkgs {
-          name = "desktopctl";
-          src = ./_scripts/desktopctl;
-          runtimeInputs = [
-            config.programs.btop.package
-            config.programs.rmpc.package
-            config.programs.aerc.package
-          ]
-          ++ (with pkgs; [
-            (umbrielPackage pkgs)
-            foot
-            grim
-            slurp
-            wl-clipboard
-          ]);
-        }
-      );
-    in
+    { pkgs, ... }:
     {
       dotfiles.config = [
         "foot"
         "fuzzel"
       ];
-      home.file.".local/bin/desktopctl".source = desktopctl;
 
       home.packages = with pkgs; [
         fuzzel
