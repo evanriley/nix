@@ -12,6 +12,22 @@ in
     }:
     let
       ping = config.age.secrets.healthchecks-ping.path;
+      backupPing = pkgs.writeShellApplication {
+        name = "healthchecks-backup-ping";
+        runtimeInputs = [
+          pkgs.coreutils
+          pkgs.curl
+        ];
+        text = ''
+          url="$(tr -d '[:space:]' < ${ping})"
+          case "''${1:-ok}" in
+            ok) ;;
+            fail) url="$url/fail" ;;
+            *) echo "usage: healthchecks-backup-ping [ok|fail]" >&2; exit 2 ;;
+          esac
+          curl -fsS -m 10 --retry 3 "$url" > /dev/null || true
+        '';
+      };
       pocketIdDirectory = config.services.pocket-id.dataDir;
       crosspointSyncDirectory = "/var/lib/private/crosspoint-sync";
       bundleDirectory = "/var/backup/gerrit";
@@ -87,9 +103,7 @@ in
           }
           {
             after = "error";
-            run = [
-              ''${pkgs.bash}/bin/sh -c '${pkgs.curl}/bin/curl -fsS -m 10 --retry 3 "$(cat ${ping})/fail" || true' ''
-            ];
+            run = [ "${backupPing}/bin/healthchecks-backup-ping fail" ];
           }
         ];
       };
@@ -116,10 +130,9 @@ in
           # a failing run; ExecStartPost only runs when the service actually
           # succeeded.
           borgmatic = {
-            path = [ pkgs.curl ];
             serviceConfig.ExecStartPost = [
               "${pkgs.coreutils}/bin/touch /var/lib/blaziken-deploy/backup-succeeded"
-              ''${pkgs.bash}/bin/sh -c 'curl -fsS -m 10 --retry 3 "$$(cat ${ping})" || true' ''
+              "${backupPing}/bin/healthchecks-backup-ping ok"
             ];
           };
         };
