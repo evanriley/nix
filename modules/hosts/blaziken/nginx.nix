@@ -102,5 +102,9 @@ in
         file = secrets + "/blaziken/cloudflare-dns.age";
         owner = "acme";
       };
+
+      systemd.services.nginx-config-reload.after = map (name: "acme-order-renew-${name}.service") (
+        lib.attrNames config.security.acme.certs
+      );
     };
 }

@@ -156,8 +156,8 @@ in
           }
 
           current_failures() {
-            local output
-            output=$("$health_check" --deploy) || true
+            local check="$1" output
+            output=$("$check" --deploy) || true
             lines "$output" | sort
           }
 
@@ -166,7 +166,7 @@ in
           }
 
           echo "--- health check before deploying $label"
-          before=$(current_failures)
+          before=$(current_failures "$health_check")
           lines "$before"
 
           previous=$(readlink -f /run/current-system)
@@ -192,9 +192,13 @@ in
           start_snapshot_units
 
           echo "--- health check after switching to $new"
+          post_health_check="$new/sw/bin/blaziken-health-check"
+          if ! [ -x "$post_health_check" ]; then
+            post_health_check="$health_check"
+          fi
           deadline=$((SECONDS + settle_seconds))
           while true; do
-            after=$(current_failures)
+            after=$(current_failures "$post_health_check")
             new_failures=$(new_failures_since "$before" "$after")
             if [ -z "$new_failures" ] || [ "$switch_status" -ne 0 ] || [ "$SECONDS" -ge "$deadline" ]; then
               break
