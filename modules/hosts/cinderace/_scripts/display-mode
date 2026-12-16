@@ -9,9 +9,11 @@ switch. This picks 6144x3456@165 (scale 2) or 3072x1728@330 (scale 1, with a
 import argparse
 import json
 import os
+import select
 import subprocess
 import sys
 import time
+
 
 def choose_mode(output):
     if output.get("model") != "Odyssey G80HS" or not output.get("active"):
@@ -26,12 +28,15 @@ def choose_mode(output):
             return max(modes, key=lambda m: m["refresh"]), scale
     return None
 
+
 def needs_power_cycle(mode):
     """The G80HS needs to be off before a modeset into 330 Hz."""
     return mode["width"] == 3072 and mode["refresh"] > 329000
 
+
 def timing(mode):
     return f'{mode["width"]}x{mode["height"]}@{mode["refresh"] / 1000:.3f}'
+
 
 def wlr_randr(*args, dry_run=False):
     if dry_run:
@@ -40,17 +45,26 @@ def wlr_randr(*args, dry_run=False):
     return subprocess.run(["wlr-randr", *args], check=True, capture_output=True, text=True,
                           timeout=30).stdout
 
-def umbriel_outputs():
+
+def normalize_outputs(raw_outputs):
     normalized = []
-    for output in json.loads(wlr_randr("--json")):
-        modes = [dict(width=m["width"], height=m["height"], refresh=round(m["refresh"] * 1000))
-                 for m in output["modes"]]
-        current = next((mode for mode, raw in zip(modes, output["modes"]) if raw.get("current")),
-                       None)
+    for output in raw_outputs:
+        modes = [dict(width=m["width"], height=m["height"], refresh=m["refresh_mhz"])
+                 for m in output.get("modes", [])]
+        current = next((mode for mode, raw in zip(modes, output.get("modes", []))
+                        if raw.get("current")), None)
+        active = bool(output.get("enabled")) and bool(output.get("powered", True)) and current is not None
         normalized.append(dict(name=output["name"], model=output["model"],
-                               active=output["enabled"] and current is not None, modes=modes,
+                               active=active, modes=modes,
                                current_mode=current, scale=output["scale"]))
     return normalized
+
+
+def umbriel_outputs():
+    raw = subprocess.run(["umbriel", "outputs", "--json"],
+                         check=True, capture_output=True, text=True, timeout=5).stdout
+    return normalize_outputs(json.loads(raw))
+
 
 def set_umbriel_output(output, mode, scale, dry_run):
     name = output["name"]
@@ -75,6 +89,25 @@ def set_umbriel_output(output, mode, scale, dry_run):
             print(f"display-mode: recovery failed: {error}", file=sys.stderr, flush=True)
         raise
 
+
+def center_scratchpad_windows(output_name, dry_run):
+    raw = subprocess.run(["umbriel", "windows", "--json"],
+                         check=True, capture_output=True, text=True, timeout=5).stdout
+    for window in json.loads(raw):
+        if (window.get("floating") and window.get("scratchpad")
+                and window.get("output") in (output_name, "", None)):
+            cmd = ["umbriel", "msg", "window-move-to", "center", "0", "0",
+                   "--window", window["id"]]
+            if dry_run:
+                print(" ".join(cmd))
+                continue
+            result = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=5)
+            if result.returncode != 0:
+                detail = result.stderr.strip() or f"exit {result.returncode}"
+                print(f"display-mode: failed to center {window['id']}: {detail}",
+                      file=sys.stderr, flush=True)
+
+
 def apply_outputs(outputs, set_output, dry_run):
     for output in outputs:
         selected = choose_mode(output)
@@ -83,19 +116,64 @@ def apply_outputs(outputs, set_output, dry_run):
         mode, scale = selected
         if mode != output["current_mode"] or scale != output["scale"]:
             set_output(output, mode, scale, dry_run)
+            center_scratchpad_windows(output["name"], dry_run)
             print(f"display-mode: {timing(mode)}Hz, scale {scale}", flush=True)
 
-def watch_outputs(read_outputs, set_output, watch, dry_run):
+
+class StreamClosedError(Exception):
+    pass
+
+
+def _drain_latest_outputs(fd, buf):
+    """Read ready bytes from fd and return the newest 'outputs' event data, or None."""
+    lines = []
     while True:
-        try:
-            apply_outputs(read_outputs(), set_output, dry_run)
-        except (subprocess.SubprocessError, RuntimeError, ValueError) as error:
-            if not watch:
-                raise
-            print(f"display-mode: {error}", file=sys.stderr, flush=True)
-        if not watch:
-            return 0
-        time.sleep(3)
+        chunk = os.read(fd, 65536)
+        if not chunk:
+            raise StreamClosedError("umbriel subscribe outputs closed")
+        buf.extend(chunk)
+        while b"\n" in buf:
+            line, _, rest = buf.partition(b"\n")
+            buf[:] = rest
+            if line.strip():
+                lines.append(line)
+        if not select.select([fd], [], [], 0)[0]:
+            break
+
+    latest = None
+    for line in lines:
+        event = json.loads(line)
+        if event.get("event") == "outputs" and "data" in event:
+            latest = event["data"]
+    return latest
+
+
+def watch_outputs(read_outputs, set_output, watch, dry_run):
+    if not watch:
+        apply_outputs(read_outputs(), set_output, dry_run)
+        return 0
+
+    proc = subprocess.Popen(["umbriel", "subscribe", "outputs"],
+                            stdout=subprocess.PIPE, bufsize=0)
+    try:
+        fd = proc.stdout.fileno()
+        buf = bytearray()
+        while True:
+            select.select([fd], [], [])
+            try:
+                latest = _drain_latest_outputs(fd, buf)
+                if latest is not None:
+                    apply_outputs(normalize_outputs(latest), set_output, dry_run)
+            except (subprocess.SubprocessError, RuntimeError, ValueError, OSError) as error:
+                print(f"display-mode: {error}", file=sys.stderr, flush=True)
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
 
 
 def has_umbriel_socket():
@@ -121,6 +199,6 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, KeyError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+    except (OSError, KeyError, ValueError, RuntimeError, StreamClosedError, subprocess.SubprocessError) as error:
         print(f"display-mode: {error}", file=sys.stderr)
         sys.exit(1)

@@ -1,6 +1,6 @@
 { config, ... }:
 let
-  inherit (config.flake.lib) sessionService mkScript;
+  inherit (config.flake.lib) sessionService mkScript umbrielPackage;
 in
 {
   # Samsung Odyssey G80HS on DP-2. Boot and login are pinned to 6K/165 so
@@ -34,6 +34,7 @@ in
         name = "display-mode";
         src = ./_scripts/display-mode;
         runtimeInputs = [
+          (umbrielPackage pkgs)
           pkgs.wlr-randr
         ];
       };
