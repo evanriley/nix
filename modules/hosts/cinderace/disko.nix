@@ -83,5 +83,17 @@
     };
 
     fileSystems."/var/log".neededForBoot = true;
+
+    # Retry FIDO2 unlock instead of dropping to emergency mode if the token's
+    # ~30s user-presence timeout expires before the display wakes up.
+    boot.initrd.systemd.services."systemd-cryptsetup@cryptroot" = {
+      overrideStrategy = "asDropin";
+      after = [ "systemd-modules-load.service" ];
+      unitConfig.StartLimitIntervalSec = 0;
+      serviceConfig = {
+        Restart = "on-failure";
+        RestartSec = 1;
+      };
+    };
   };
 }
