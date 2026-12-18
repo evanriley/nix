@@ -429,20 +429,40 @@ in
       };
 
       loopbackAllowedPorts = "53,443,29418";
-      agentFirewallRules = lib.concatMap (agent: [
-        "OUTPUT -o lo -p tcp -m tcp --syn -m multiport ! --dports ${loopbackAllowedPorts} -m owner --uid-owner ${agent} -j REJECT --reject-with tcp-reset"
-        "OUTPUT -o lo -p udp -m udp ! --dport 53 -m owner --uid-owner ${agent} -j REJECT"
-        "OUTPUT -o podman-nb -m owner --uid-owner ${agent} -j REJECT"
-        "OUTPUT -o tailscale0 -m owner --uid-owner ${agent} -j REJECT"
-      ]) agents;
       firewallTools = [
         "iptables"
         "ip6tables"
       ];
-      deleteRule =
-        rule: lib.concatMapStrings (tool: "${tool} -w -D ${rule} 2>/dev/null || true\n") firewallTools;
-      insertRule =
-        rule: deleteRule rule + lib.concatMapStrings (tool: "${tool} -w -I ${rule}\n") firewallTools;
+      dualStack = rule: map (tool: { inherit tool rule; }) firewallTools;
+      agentFirewallRules = lib.concatMap (
+        agent:
+        lib.concatMap dualStack [
+          "OUTPUT -o lo -p tcp -m tcp --syn -m multiport ! --dports ${loopbackAllowedPorts} -m owner --uid-owner ${agent} -j REJECT --reject-with tcp-reset"
+          "OUTPUT -o lo -p udp -m udp ! --dport 53 -m owner --uid-owner ${agent} -j REJECT"
+          "OUTPUT -o podman-nb -m owner --uid-owner ${agent} -j REJECT"
+          "OUTPUT -o tailscale0 -m owner --uid-owner ${agent} -j REJECT"
+        ]
+        ++ [
+          {
+            tool = "iptables";
+            rule = "OUTPUT -o tailscale0 -d 100.100.100.100 -p udp --dport 53 -m owner --uid-owner ${agent} -j ACCEPT";
+          }
+          {
+            tool = "iptables";
+            rule = "OUTPUT -o tailscale0 -d 100.100.100.100 -p tcp --dport 53 -m owner --uid-owner ${agent} -j ACCEPT";
+          }
+          {
+            tool = "ip6tables";
+            rule = "OUTPUT -o tailscale0 -d fd7a:115c:a1e0::53 -p udp --dport 53 -m owner --uid-owner ${agent} -j ACCEPT";
+          }
+          {
+            tool = "ip6tables";
+            rule = "OUTPUT -o tailscale0 -d fd7a:115c:a1e0::53 -p tcp --dport 53 -m owner --uid-owner ${agent} -j ACCEPT";
+          }
+        ]
+      ) agents;
+      deleteRule = { tool, rule }: "${tool} -w -D ${rule} 2>/dev/null || true\n";
+      insertRule = entry: deleteRule entry + "${entry.tool} -w -I ${entry.rule}\n";
 
       untrustedAgentSettings = {
         tokenPath = config.age.secrets.buildkite-token.path;
