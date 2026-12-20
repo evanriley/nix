@@ -50,6 +50,10 @@
         "sd_mod"
       ];
       boot.kernelModules = [ "kvm-amd" ];
+      # The DDR5 spd5118 driver fails deep (S3) suspend with -EBUSY on AMD i2c_piix4 SMBus.
+      boot.blacklistedKernelModules = [ "spd5118" ];
+      # Prevent silent fallback to freeze (s2idle), where fans stay powered with CoolerControl frozen.
+      systemd.sleep.settings.Sleep.SuspendState = "mem";
 
       services.btrfs.autoScrub.enable = true;
 
