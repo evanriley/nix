@@ -37,7 +37,7 @@ in
         text = ''
           temporary=$(mktemp /var/lib/dispatcharr/.dispatcharr.pgdump.XXXXXX)
           trap 'rm -f "$temporary"' EXIT
-          ${podman} exec dispatcharr pg_dump -U dispatcharr -d dispatcharr -Fc > "$temporary"
+          ${podman} exec dispatcharr pg_dump -U dispatch -d dispatcharr -Fc > "$temporary"
           chmod 0640 "$temporary"
           mv "$temporary" /var/lib/dispatcharr/dispatcharr.pgdump
           trap - EXIT
