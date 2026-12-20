@@ -149,7 +149,11 @@
           ${requireConfirmed}
           candidate=$(readlink -f "$1")
           profile_target=$(readlink -f ${systemProfile})
-          if [ "$candidate" != "$profile_target" ]; then
+          profile_system=""
+          if [ -e "${systemProfile}/init" ]; then
+            profile_system=$(dirname "$(readlink -f "${systemProfile}/init")")
+          fi
+          if [ "$candidate" != "$profile_target" ] && [ "$candidate" != "$profile_system" ]; then
             echo "${systemProfile} points at $profile_target, expected $candidate; the fallback check compares against the profile. Run nix-env -p ${systemProfile} --set $candidate, then boot-trial-start again" >&2
             exit 1
           fi
