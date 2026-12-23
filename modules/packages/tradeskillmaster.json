@@ -1,11 +1,11 @@
 {
   "source": "electron-updater:https://desktop-backend.tradeskillmaster.com/app-updates/release",
   "tagPrefix": "",
-  "version": "1.0.17",
+  "version": "1.0.18",
   "assets": {
     "appimage": {
       "url": "https://tsm-desktop-app-builds-production.nyc3.cdn.digitaloceanspaces.com/versions/{version}/TradeSkillMaster.AppImage",
-      "hash": "sha256-TRGQfn4uoU4DoUDnBDYh3P/CuETVwHDC2vlBRyxnw9Q="
+      "hash": "sha256-EWOIRV7lB00UWfwIf3XrydML4IfJNAOK2Y5vQrKMTQU="
     }
   }
 }
