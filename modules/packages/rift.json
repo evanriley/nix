@@ -1,11 +1,11 @@
 {
   "source": "github:acsandmann/rift",
   "tagPrefix": "v",
-  "version": "0.9.2",
+  "version": "0.9.4",
   "assets": {
     "app": {
       "url": "https://github.com/acsandmann/rift/releases/download/v{version}/rift-app-universal-macos-{version}.tar.gz",
-      "hash": "sha256-+eUhflNAx/PlEAAzEB66YEw4B0ymYMKzT8AZdEtsXVo="
+      "hash": "sha256-7J/Tj1WrAyZuQVx9jPaELk1VI565iH++JMB7V+DTYZI="
     }
   }
 }
