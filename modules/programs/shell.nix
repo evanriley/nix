@@ -132,7 +132,6 @@ in
         ++ lib.optionals isLinux [ pkgs.man-pages ]
         ++ (with pkgs; [
           bat
-          devenv
           eza
           fastfetch
           fd

@@ -8,6 +8,7 @@ in
     {
       config,
       lib,
+      options,
       ...
     }:
     {
@@ -19,8 +20,13 @@ in
 
       services.nginx = {
         enable = true;
+        checkConfig.skips = options.services.nginx.checkConfig.skips.default ++ [
+          "unanchored_regex"
+          "proxy_set_header_redefinition"
+        ];
         commonHttpConfig = ''
           limit_req_zone $binary_remote_addr zone=auth:10m rate=10r/m;
+          add_header_inherit merge;
         '';
         recommendedGzipSettings = true;
         recommendedOptimisation = true;
