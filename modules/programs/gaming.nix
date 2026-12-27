@@ -100,6 +100,8 @@ in
 
     in
     {
+      options.gaming.craftplan.enable = lib.mkEnableOption "craftplan gold snapshots, alerts, and web UI";
+
       options.gaming.replay.enable = lib.mkEnableOption "the GPU Screen Recorder replay buffer";
 
       options.gaming.replay.size = lib.mkOption {
@@ -109,154 +111,158 @@ in
         description = "Replay buffer resolution; null records at the monitor's size.";
       };
 
-      config = {
-        # Shift+Print saves the buffer; the system module installs the KMS capture wrapper.
-        systemd.user.services.gpu-screen-recorder-replay =
-          lib.mkIf config.gaming.replay.enable
-            (sessionService {
-              description = "GPU Screen Recorder replay buffer";
-              # AV1 plays in Firefox and Discord, unlike HEVC.
-              exec = "/run/current-system/sw/bin/gpu-screen-recorder -w screen ${sizeArg} -f 60 -k av1 -bm cbr -q 40000 -r 60 -c mkv -a default_output -sc ${notifySaved} -o ${replayDir}";
-              service.ExecStartPre = "${pkgs.coreutils}/bin/mkdir -p ${replayDir}";
-            });
+      config = lib.mkMerge [
+        {
+          # Shift+Print saves the buffer; the system module installs the KMS capture wrapper.
+          systemd.user.services.gpu-screen-recorder-replay =
+            lib.mkIf config.gaming.replay.enable
+              (sessionService {
+                description = "GPU Screen Recorder replay buffer";
+                # AV1 plays in Firefox and Discord, unlike HEVC.
+                exec = "/run/current-system/sw/bin/gpu-screen-recorder -w screen ${sizeArg} -f 60 -k av1 -bm cbr -q 40000 -r 60 -c mkv -a default_output -sc ${notifySaved} -o ${replayDir}";
+                service.ExecStartPre = "${pkgs.coreutils}/bin/mkdir -p ${replayDir}";
+              });
 
-        programs.umbriel.settings.keybinds."Shift+Print" = lib.mkIf config.gaming.replay.enable {
-          action = "spawn systemctl --user kill --signal=SIGUSR1 --kill-whom=main gpu-screen-recorder-replay.service";
-          repeat = false;
-        };
-
-        systemd.user.services.craftplan-snapshot = craftplanSnapshotService {
-          description = "Snapshot tracked auction house prices";
-          scope = "--tracked";
-        };
-
-        systemd.user.services.craftplan-snapshot-full = craftplanSnapshotService {
-          description = "Snapshot the full auction house market";
-          scope = "--full";
-        };
-
-        systemd.user.services.craftplan-alerts = {
-          Unit = {
-            Description = "Check craftplan gold alerts";
-            ConditionPathExists = "${craftplanDir}/gold/alerts_engine.py";
+          programs.umbriel.settings.keybinds."Shift+Print" = lib.mkIf config.gaming.replay.enable {
+            action = "spawn systemctl --user kill --signal=SIGUSR1 --kill-whom=main gpu-screen-recorder-replay.service";
+            repeat = false;
           };
-          Service = {
-            Type = "oneshot";
-            WorkingDirectory = craftplanDir;
-            ExecStart = "${pkgs.python314}/bin/python3 -m gold.alerts check";
-            Environment = "PATH=${pkgs.libnotify}/bin";
-            Nice = 19;
-            IOSchedulingClass = "idle";
-          };
-        };
 
-        systemd.user.services.craftplan-track-record = {
-          Unit = {
-            Description = "Log the craftplan Today recommendations";
-            ConditionPathExists = "${craftplanDir}/gold/trackrecord.py";
-          };
-          Service = {
-            Type = "oneshot";
-            WorkingDirectory = craftplanDir;
-            ExecStart = "${pkgs.python314}/bin/python3 -m gold track record";
-            Nice = 19;
-            IOSchedulingClass = "idle";
-          };
-        };
+          # Steam and Faugus both list compatibilitytools.d. Not named GE-Proton: umu
+          # treats that name as "download the latest GE-Proton".
+          home.file.".local/share/Steam/compatibilitytools.d/GE-Proton-Nix".source =
+            pkgs.proton-ge-bin.steamcompattool;
 
-        systemd.user.services.craftplan-track-score = {
-          Unit = {
-            Description = "Score the craftplan recommendations past their horizon";
-            ConditionPathExists = "${craftplanDir}/gold/trackrecord.py";
-          };
-          Service = {
-            Type = "oneshot";
-            WorkingDirectory = craftplanDir;
-            ExecStart = "${pkgs.python314}/bin/python3 -m gold track score";
-            Nice = 19;
-            IOSchedulingClass = "idle";
-          };
-        };
+          # In home.packages, not manta's NixOS module: CI evaluates the system
+          # configurations and cannot fetch the private repository.
+          home.packages = [
+            pkgs.wowup-cf
+            inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.tradeskillmaster
+            inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.wagoapp
+            inputs.manta.packages.${pkgs.stdenv.hostPlatform.system}.default
+          ];
 
-        systemd.user.services.craftplan-web = {
-          Unit = {
-            Description = "Serve the craftplan gold web UI";
-            ConditionPathExists = "${craftplanDir}/gold/__main__.py";
+          systemd.user.services.steam = sessionService {
+            description = "Steam";
+            exec = "/run/current-system/sw/bin/steam -silent";
           };
-          Service = {
-            WorkingDirectory = craftplanDir;
-            ExecStart = "${pkgs.python314}/bin/python3 -m gold serve";
-            Environment = "CRAFTPLAN_ANTHROPIC_KEY_FILE=/run/agenix/craftplan-anthropic-key";
-            Restart = "always";
-            RestartSec = 2;
-            Nice = 10;
+
+          programs.mangohud = {
+            enable = true;
+            settings = {
+              toggle_hud = "Shift_R+F12";
+              position = "top-left";
+              fps = true;
+              frametime = true;
+              frame_timing = true;
+              gpu_stats = true;
+              gpu_temp = true;
+              gpu_power = true;
+              cpu_stats = true;
+              cpu_temp = true;
+              ram = true;
+              vram = true;
+            };
           };
-          Install.WantedBy = [ "default.target" ];
-        };
+        }
 
-        systemd.user.timers.craftplan-snapshot = {
-          Unit.Description = "Snapshot tracked auction house prices hourly";
-          Timer = {
-            OnCalendar = "*:35";
-            Persistent = true;
+        (lib.mkIf config.gaming.craftplan.enable {
+          systemd.user.services.craftplan-snapshot = craftplanSnapshotService {
+            description = "Snapshot tracked auction house prices";
+            scope = "--tracked";
           };
-          Install.WantedBy = [ "timers.target" ];
-        };
 
-        systemd.user.timers.craftplan-track-score = {
-          Unit.Description = "Score the craftplan recommendations every 6 hours";
-          Timer = {
-            OnCalendar = "00/6:50";
-            Persistent = true;
+          systemd.user.services.craftplan-snapshot-full = craftplanSnapshotService {
+            description = "Snapshot the full auction house market";
+            scope = "--full";
           };
-          Install.WantedBy = [ "timers.target" ];
-        };
 
-        systemd.user.timers.craftplan-snapshot-full = {
-          Unit.Description = "Snapshot the full auction house market daily";
-          Timer = {
-            OnCalendar = "*-*-* 04:45:00";
-            Persistent = true;
+          systemd.user.services.craftplan-alerts = {
+            Unit = {
+              Description = "Check craftplan gold alerts";
+              ConditionPathExists = "${craftplanDir}/gold/alerts_engine.py";
+            };
+            Service = {
+              Type = "oneshot";
+              WorkingDirectory = craftplanDir;
+              ExecStart = "${pkgs.python314}/bin/python3 -m gold.alerts check";
+              Environment = "PATH=${pkgs.libnotify}/bin";
+              Nice = 19;
+              IOSchedulingClass = "idle";
+            };
           };
-          Install.WantedBy = [ "timers.target" ];
-        };
 
-        # Steam and Faugus both list compatibilitytools.d. Not named GE-Proton: umu
-        # treats that name as "download the latest GE-Proton".
-        home.file.".local/share/Steam/compatibilitytools.d/GE-Proton-Nix".source =
-          pkgs.proton-ge-bin.steamcompattool;
-
-        # In home.packages, not manta's NixOS module: CI evaluates the system
-        # configurations and cannot fetch the private repository.
-        home.packages = [
-          pkgs.wowup-cf
-          inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.tradeskillmaster
-          inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.wagoapp
-          inputs.manta.packages.${pkgs.stdenv.hostPlatform.system}.default
-        ];
-
-        systemd.user.services.steam = sessionService {
-          description = "Steam";
-          exec = "/run/current-system/sw/bin/steam -silent";
-        };
-
-        programs.mangohud = {
-          enable = true;
-          settings = {
-            toggle_hud = "Shift_R+F12";
-            position = "top-left";
-            fps = true;
-            frametime = true;
-            frame_timing = true;
-            gpu_stats = true;
-            gpu_temp = true;
-            gpu_power = true;
-            cpu_stats = true;
-            cpu_temp = true;
-            ram = true;
-            vram = true;
+          systemd.user.services.craftplan-track-record = {
+            Unit = {
+              Description = "Log the craftplan Today recommendations";
+              ConditionPathExists = "${craftplanDir}/gold/trackrecord.py";
+            };
+            Service = {
+              Type = "oneshot";
+              WorkingDirectory = craftplanDir;
+              ExecStart = "${pkgs.python314}/bin/python3 -m gold track record";
+              Nice = 19;
+              IOSchedulingClass = "idle";
+            };
           };
-        };
-      };
+
+          systemd.user.services.craftplan-track-score = {
+            Unit = {
+              Description = "Score the craftplan recommendations past their horizon";
+              ConditionPathExists = "${craftplanDir}/gold/trackrecord.py";
+            };
+            Service = {
+              Type = "oneshot";
+              WorkingDirectory = craftplanDir;
+              ExecStart = "${pkgs.python314}/bin/python3 -m gold track score";
+              Nice = 19;
+              IOSchedulingClass = "idle";
+            };
+          };
+
+          systemd.user.services.craftplan-web = {
+            Unit = {
+              Description = "Serve the craftplan gold web UI";
+              ConditionPathExists = "${craftplanDir}/gold/__main__.py";
+            };
+            Service = {
+              WorkingDirectory = craftplanDir;
+              ExecStart = "${pkgs.python314}/bin/python3 -m gold serve";
+              Environment = "CRAFTPLAN_ANTHROPIC_KEY_FILE=/run/agenix/craftplan-anthropic-key";
+              Restart = "always";
+              RestartSec = 2;
+              Nice = 10;
+            };
+            Install.WantedBy = [ "default.target" ];
+          };
+
+          systemd.user.timers.craftplan-snapshot = {
+            Unit.Description = "Snapshot tracked auction house prices hourly";
+            Timer = {
+              OnCalendar = "*:35";
+              Persistent = true;
+            };
+            Install.WantedBy = [ "timers.target" ];
+          };
+
+          systemd.user.timers.craftplan-track-score = {
+            Unit.Description = "Score the craftplan recommendations every 6 hours";
+            Timer = {
+              OnCalendar = "00/6:50";
+              Persistent = true;
+            };
+            Install.WantedBy = [ "timers.target" ];
+          };
+
+          systemd.user.timers.craftplan-snapshot-full = {
+            Unit.Description = "Snapshot the full auction house market daily";
+            Timer = {
+              OnCalendar = "*-*-* 04:45:00";
+              Persistent = true;
+            };
+            Install.WantedBy = [ "timers.target" ];
+          };
+        })
+      ];
     };
 }
