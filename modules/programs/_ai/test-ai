@@ -5,7 +5,6 @@ source_directory=$1
 no_kill=$2
 formatter=$3
 settings_merger=$4
-expected_roles=$5
 
 assert_allowed() {
   jq -n --arg command "$1" '{tool_input:{command:$command}}' | bash "$no_kill"
@@ -47,15 +46,11 @@ message=$(PATH="$temporary/bin:$PATH" jq -n --arg file "$temporary/example.py" \
   '{tool_input:{file_path:$file}}' | PATH="$temporary/bin:$PATH" bash "$formatter" 2>&1)
 grep -F 'Formatter failed' <<<"$message"
 
-python - "$source_directory" "$expected_roles" <<'PY'
+python - "$source_directory" <<'PY'
 import pathlib
 import sys
 
 directory = pathlib.Path(sys.argv[1])
-expected = set(sys.argv[2].split())
-found = {path.stem for path in directory.glob("*.md") if path.stem != "read-thread"}
-if found != expected:
-    raise SystemExit(f"Codex roles differ: expected {sorted(expected)}, found {sorted(found)}")
 for path in directory.glob("*.md"):
     lines = path.read_text().splitlines()
     if not lines or lines[0] != "---" or "---" not in lines[1:]:

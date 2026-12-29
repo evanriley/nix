@@ -237,48 +237,6 @@ decrypts. Log in once per host:
 atuin login -u <username>
 ```
 
-### DeepSeek Harness
-
-[`dsh`](https://github.com/deepseek-ai/deepseek-harness) runs as a planner,
-worker and reviewer team. `dsh-tui` starts the terminal UI
-([dsh-tui](https://github.com/ccch1mneyyy/dsh-TUI)) and `dsh-web` starts the web
-UI on `127.0.0.1:3080`. Both read the same config:
-
-| Role | Model | Route |
-| --- | --- | --- |
-| orchestrator (main session) | Sonnet 5.5 | Anthropic API |
-| worker | DeepSeek V4.1 Flash | CoralBricks |
-| reviewer | GLM 5.3 Flash | OpenRouter, FP8 endpoints with 1.05M context and at least 131K output |
-
-The orchestrator has no edit tools and delegates through the `worker` and
-`reviewer` tools. Specs go through plan mode.
-
-dsh cannot send OpenRouter provider routing, so the OpenRouter models are
-`<model>@preset/<slug>` ids and the presets hold the routing. Create or refresh
-them after the first switch, and whenever OpenRouter's endpoint lists change:
-
-```sh
-dsh-openrouter-presets --dry-run
-dsh-openrouter-presets
-```
-
-The wrappers read the Anthropic, OpenRouter, CoralBricks and Kagi keys from
-`/run/agenix`, install the profile's plugins with pnpm when the generated
-manifest changes, and disable telemetry. `dsh-tui` also preloads a script that
-rejects the TUI's own update-check requests, which no setting disables.
-
-| File | Applies to |
-| --- | --- |
-| `home/config/ai/dsh/cordis.patch.yml` | every profile: models, presets, MCP servers, LSP, hooks bridge |
-| `home/config/ai/dsh/profiles/<profile>.cordis.patch.yml` | one profile |
-| `home/config/ai/dsh/AGENTS.md` | `~/.dsh/AGENTS.md` |
-| `modules/programs/dsh.nix` | wrappers, pinned plugins, `~/.dsh/hooks.json` |
-
-Plugin versions: the `@deepseek-ai/*` packages follow the `dsh` version from the
-`llm-agents` input. `dsh-tui` and `dsh-better-sidebar` are pinned in
-`modules/programs/dsh.nix`; check their peer ranges against the new `dsh`
-version when bumping. Never run `/update` in the TUI.
-
 ## blaziken
 
 A headless server, updated with deploy-rs and a nightly deploy. It has
@@ -309,7 +267,6 @@ pair (`disko.nix`) with GRUB on both. It imports `nixos.server` and
 | Buildkite agents (two) | queue `blaziken` | `buildkite.nix` |
 | Gerrit-to-Buildkite webhook | local | `ci-trigger.nix` |
 | Spot builder launcher | GCE, queue `spot-builders` | `ci-spot-poller.nix` |
-| Fallback Buildkite agent, on demand | queue `spot-builders` | `buildkite.nix` |
 | Borg backups | BorgBase | `backup.nix` |
 | Nightly deploy, health check | 06:30 timer | `deploy.nix`, `monitoring.nix` |
 | RAID, disk and service alerts | healthchecks.io | `monitoring.nix` |
@@ -447,9 +404,10 @@ The `spot-builders` Buildkite queue runs on GCE Spot VMs booted from the
   `buildkite-agent-main`. Every 30 seconds it:
   - reads the queue's scheduled jobs and idle agents from the Buildkite agent
     metrics API;
-  - launches one VM per unserved job, `c4d-highcpu-16` first and then
-    `c3d-highcpu-30`, in `us-central1-a`, `-b`, `-c` and `-f`, keeping at most
-    `CI_SPOT_MAX_INSTANCES` (default 4) VMs labelled `maybe-ci=true`;
+  - launches one VM per unserved job (`c4d-highcpu-16` by default, configurable
+    via `CI_SPOT_MACHINE_TYPE`), rotating across `us-central1-a`, `-b`, `-c` and
+    `-f`, keeping at most `CI_SPOT_MAX_INSTANCES` (default 4) VMs labelled
+    `maybe-ci=true`;
   - deletes labelled VMs that are stopped, not ready after 15 minutes, or older
     than 6 hours 15 minutes.
 - Each VM receives the ci-builder toplevel that `ci.sh publish` last recorded
@@ -457,13 +415,6 @@ The `spot-builders` Buildkite queue runs on GCE Spot VMs booted from the
   switches to that system, starts one agent and sets the guest attribute
   `ci-builder/ready`. The agent exits after 3 idle minutes and the VM powers
   off; GCE deletes any VM after 6 hours.
-- `buildkite-agent-spot-fallback.service` on blaziken serves the same queue as
-  the untrusted `buildkite-agent-blaziken` user and never starts at boot.
-  While jobs are queued, the poller starts it through `ci-spot-fallback.path`
-  when every launch failed with no VM alive, when the ci-builder system file
-  is missing or invalid, or when no VM has been ready for 5 minutes. It runs
-  one job per start and exits after it, or after 5 idle minutes. While the
-  poller still needs the fallback, its next request starts the agent again.
 - The CI cache is the GCS bucket `ci-builder-512119-maybe-ci-cache`, read and
   written as an S3 binary cache (`ci-builder/cache.nix`). The poller passes the
   `ci-cache-writer` HMAC credentials and the `maybe-ci-1` signing key to each
@@ -481,10 +432,9 @@ The `spot-builders` Buildkite queue runs on GCE Spot VMs booted from the
   about a week of builds. `nix-cache-info` stays: the reader may not write, so
   blaziken cannot use the bucket without it.
 
-The poller logs each launch, deletion and fallback request; read them with
-`journalctl -u ci-spot-poller`. Until `secrets/blaziken/gcp-ci-key.age` holds
-a service-account key, it logs the error and queued jobs run on the fallback
-agent.
+The poller logs each launch, deletion and error; read them with
+`journalctl -u ci-spot-poller`. `nix build .#ci-builder-metadata-test -L` runs
+the ci-builder metadata VM test on demand; CI does not run it.
 
 One-time setup, in a shell with gcloud (`nix shell nixpkgs#google-cloud-sdk`):
 
@@ -550,9 +500,8 @@ Profiles in `modules/profiles/`:
 4. For `syncthing`: add the device ID to `devices` in
    `modules/services/syncthing.nix`. On NixOS, also create
    `<host>/syncthing-cert.age` and `<host>/syncthing-key.age`.
-5. Add the host to the machine lists in
-   `home/config/ai/skills/nix-environment/SKILL.md`,
-   `home/config/ai/pi/AGENTS.md` and `home/config/ai/dsh/AGENTS.md`.
+5. Add the host to the machine list in
+   `home/config/ai/skills/nix-environment/SKILL.md`.
 6. Add the host to `legacyPackages.ci` in `modules/flake/ci.nix`: `targets`
    for a NixOS host, which CI builds, or `evalOnly` for a darwin host. For a
    server, also add a deploy-rs node in `modules/flake/deploy.nix`.
@@ -768,6 +717,5 @@ Tools:
 - [lanzaboote](https://github.com/nix-community/lanzaboote)
 - [agenix](https://github.com/ryantm/agenix)
 - [age-plugin-yubikey](https://github.com/str4d/age-plugin-yubikey)
-- [Stylix](https://github.com/nix-community/stylix)
 - [nvf](https://github.com/notashelf/nvf)
 - [Monobiome](https://github.com/endofunctorio/monobiome)

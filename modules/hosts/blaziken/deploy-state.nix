@@ -92,8 +92,6 @@
           "lego re-issues certificates and account keys on demand, and its files carry no forward-only schema";
         "/var/lib/blaziken-deploy" =
           "holds the deploy snapshot itself, the backup stamp and boot-trial markers; none is migrated by a service";
-        "/var/lib/buildkite-agent-spot-fallback" =
-          "agent working directory and build checkouts; a new agent version recreates them";
         "/var/lib/knot-resolver" = "resolver cache, rebuilt on start";
         "/var/lib/nginx" = "proxy and temporary files, recreated by nginx";
         "/var/lib/roundcube" =

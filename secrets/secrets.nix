@@ -38,13 +38,8 @@ in
 shared [ "cinderace" "blaziken" ] "evan-password.age"
 // shared [ "cinderace" ] "listenbrainz-token.age"
 // shared [ "cinderace" "ninetales" ] "nextdns.conf.age"
-// shared [ "cinderace" "ninetales" ] "mail-evan.age"
 // shared [ "cinderace" "ninetales" ] "icloud-mail.age"
 // shared [ "cinderace" "ninetales" ] "atuin-key.age"
-// shared [ "cinderace" "ninetales" ] "openrouter-key.age"
-// shared [ "cinderace" "ninetales" ] "kagi-key.age"
-// shared [ "cinderace" "ninetales" ] "coralbricks-key.age"
-// shared [ "cinderace" "ninetales" ] "context7-key.age"
 // shared (builtins.attrNames hosts) "anthropic-key.age"
 // hostSecrets "cinderace" [
   "u2f-mappings.age"

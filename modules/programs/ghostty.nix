@@ -25,7 +25,7 @@ in
         };
         settings = {
           theme = "light:monobiome-light,dark:monobiome-dark";
-          font-family = config.stylix.fonts.monospace.name;
+          font-family = config.theme.fonts.monospace.name;
           font-size = 14;
           window-padding-x = 6;
           window-padding-y = 6;

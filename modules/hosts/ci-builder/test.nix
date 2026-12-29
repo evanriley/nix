@@ -7,7 +7,7 @@ in
   perSystem =
     { pkgs, system, ... }:
     inputs.nixpkgs.lib.optionalAttrs (system == "x86_64-linux") {
-      checks.ci-builder-metadata = pkgs.testers.runNixOSTest (
+      packages.ci-builder-metadata-test = pkgs.testers.runNixOSTest (
         let
           metadataIPv4 = "169.254.169.254";
           metadataIPv6 = "fd20:ce::254";

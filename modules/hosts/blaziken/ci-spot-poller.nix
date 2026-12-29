@@ -2,7 +2,6 @@
 let
   inherit (config.meta) ciBuilderStartupScript;
   inherit (config.flake.lib) hardenedServiceConfig;
-  fallbackDir = "/run/ci-spot-fallback";
 in
 {
   perSystem =
@@ -45,7 +44,6 @@ in
           GCP_KEY_PATH = config.age.secrets.gcp-ci-key.path;
           CI_BUILDER_SYSTEM_FILE = "${config.services.buildkite-agents.main.dataDir}/ci-builder-system";
           CI_BUILDER_STARTUP_SCRIPT = "${ciBuilderStartupScript}";
-          CI_SPOT_FALLBACK_REQUEST = "${fallbackDir}/request";
         };
         serviceConfig = hardenedServiceConfig // {
           User = mainAgent;
@@ -53,23 +51,11 @@ in
           ExecStart = poller;
           Restart = "always";
           RestartSec = 30;
-          ReadWritePaths = [ fallbackDir ];
           RestrictAddressFamilies = [
             "AF_UNIX"
             "AF_INET"
             "AF_INET6"
           ];
-        };
-      };
-
-      systemd.tmpfiles.rules = [ "d ${fallbackDir} 0700 ${mainAgent} ${mainAgent} -" ];
-
-      systemd.paths.ci-spot-fallback = {
-        description = "Start the spot-builders fallback agent on request";
-        wantedBy = [ "paths.target" ];
-        pathConfig = {
-          PathChanged = "${fallbackDir}/request";
-          Unit = "buildkite-agent-spot-fallback.service";
         };
       };
     };

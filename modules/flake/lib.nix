@@ -27,18 +27,6 @@
       UMask = "0077";
     };
 
-    languageServers =
-      pkgs: with pkgs; [
-        nixd
-        clang-tools
-        rust-analyzer
-        zls
-        basedpyright
-        ocamlPackages.ocaml-lsp
-        clojure-lsp
-        gleam
-      ];
-
     mkPodmanNetwork =
       {
         config,

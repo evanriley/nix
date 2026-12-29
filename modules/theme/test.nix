@@ -25,7 +25,7 @@ in
               home.stateVersion = "26.05";
               dotfiles.mutable = false;
               # Keeps the test independent of the private berkeley-mono input (CI has no access).
-              stylix.fonts.monospace = pkgs.lib.mkForce {
+              theme.fonts.monospace = pkgs.lib.mkForce {
                 name = "DejaVu Sans Mono";
                 package = pkgs.dejavu_fonts;
               };
@@ -46,7 +46,7 @@ in
 
           with subtest("base generation is dark and records itself"):
               assert_mode("dark", "262626")
-              as_user("test -L ~/.local/state/theme/base")
+              as_user("test -L ~/.config/theme")
 
           with subtest("switch to light"):
               as_user("apply-theme light")

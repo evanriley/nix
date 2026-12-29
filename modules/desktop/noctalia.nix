@@ -108,13 +108,8 @@ in
       ...
     }:
     let
-      inherit (config.theme) mode;
       stateDir = "${config.xdg.stateHome}/noctalia";
       wallpaperDir = "${config.home.homeDirectory}/Pictures/wallpapers";
-      wallpapers = {
-        dark = "dark-snake.jpg";
-        light = "light-building.jpg";
-      };
 
       official = inputs.noctalia-plugins-official;
       community = inputs.noctalia-plugins-community;
@@ -164,7 +159,7 @@ in
         pulseaudio
         slurp
         smartmontools
-        (tesseract.override { enableLanguages = [ "eng" ]; })
+        tesseract
         util-linux
         xdg-utils
         zbar
@@ -194,7 +189,7 @@ in
           };
         settings = {
           shell = {
-            font_family = config.stylix.fonts.monospace.name;
+            font_family = config.theme.fonts.monospace.name;
             corner_radius_scale = 0.0;
             polkit_agent = true;
             launch_apps_as_systemd_services = true;
@@ -219,7 +214,7 @@ in
           };
 
           theme = {
-            inherit mode;
+            mode = "dark";
             source = "custom";
             custom_palette = "monobiome";
             templates = {
@@ -233,7 +228,7 @@ in
             directory = wallpaperDir;
             fill_color = "surface";
             transition = [ "fade" ];
-            default.path = "${wallpaperDir}/${wallpapers.${mode}}";
+            default.path = "${wallpaperDir}/dark-snake.jpg";
           };
           backdrop.enabled = false;
           dock.enabled = false;

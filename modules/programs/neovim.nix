@@ -1,7 +1,4 @@
-{ config, inputs, ... }:
-let
-  inherit (config.flake.lib) languageServers;
-in
+{ inputs, ... }:
 {
   flake.modules.homeManager.neovim =
     { pkgs, ... }:
@@ -19,17 +16,6 @@ in
     in
     {
       imports = [ inputs.nvf.homeManagerModules.default ];
-
-      # LSP servers live on the global profile so editors work outside dev
-      # shells too; a project's dev shell still takes precedence on PATH.
-      home.packages =
-        languageServers pkgs
-        ++ (with pkgs; [
-          gopls
-          jdt-language-server
-          lua-language-server
-          ruff
-        ]);
 
       programs.nvf = {
         enable = true;

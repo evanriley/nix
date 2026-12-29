@@ -12,7 +12,6 @@ let
   mirrorKeySecret = project: "${project.name}-mirror-key";
   untrustedAgent = "buildkite-agent-blaziken";
   mainAgent = "buildkite-agent-main";
-  fallbackAgent = "buildkite-agent-spot-fallback";
   agents = [
     untrustedAgent
     mainAgent
@@ -358,18 +357,10 @@ in
           done
 
           run_update helium ${lib.getExe inputs.self.packages.x86_64-linux.helium-update} nix/modules/packages/helium.json
-          run_update node-types ${lib.getExe inputs.self.packages.x86_64-linux.pin-update} nix/modules/programs/node-types.json
           run_update rift ${lib.getExe inputs.self.packages.x86_64-linux.pin-update} nix/modules/packages/rift.json
           run_update tradeskillmaster ${lib.getExe inputs.self.packages.x86_64-linux.pin-update} nix/modules/packages/tradeskillmaster.json
           run_update wagoapp ${lib.getExe inputs.self.packages.x86_64-linux.pin-update} nix/modules/packages/wagoapp.json
           run_update scapectl ${lib.getExe scapectlUpdate}
-
-          if dsh_version=$(nix eval --raw --impure --expr "(builtins.getFlake \"git+file://$PWD?dir=nix\").inputs.llm-agents.packages.x86_64-linux.dsh.version"); then
-            run_update dsh-plugins ${lib.getExe inputs.self.packages.x86_64-linux.dsh-plugins-update} nix/modules/programs/dsh-plugins.json "$dsh_version"
-          else
-            echo "reading the dsh version from the llm-agents input failed; nothing is pushed for dsh-plugins, the other changes still are. Fix the error above, then start ci-flake-update.service again" >&2
-            status=1
-          fi
 
           if [ "''${#refspecs[@]}" -eq 0 ]; then
             echo "nothing changed; nothing to push"
@@ -490,21 +481,6 @@ in
         };
       };
 
-      services.buildkite-agents.spot-fallback = untrustedAgentSettings // {
-        name = "%hostname-spot-fallback";
-        extraConfig = ''
-          spawn=1
-          disconnect-after-job=true
-          disconnect-after-idle-timeout=300
-        '';
-        tags = {
-          queue = "spot-builders";
-          host = "blaziken";
-        };
-      };
-
-      users.users.${fallbackAgent}.enable = false;
-
       services.buildkite-agents.main = {
         tokenPath = config.age.secrets.buildkite-token.path;
         name = "%hostname-main";
@@ -563,26 +539,12 @@ in
       };
 
       systemd.services = lib.mkMerge [
-        (lib.genAttrs (agents ++ [ fallbackAgent ]) gracefulReload)
+        (lib.genAttrs agents gracefulReload)
         (lib.genAttrs agents (_: {
           serviceConfig.Restart = lib.mkForce "always";
         }))
         {
           ${untrustedAgent} = untrustedService;
-
-          ${fallbackAgent} = lib.mkMerge [
-            untrustedService
-            {
-              wantedBy = lib.mkForce [ ];
-              serviceConfig = {
-                User = lib.mkForce untrustedAgent;
-                Group = untrustedAgent;
-                StateDirectory = fallbackAgent;
-                StateDirectoryMode = "0700";
-                Restart = lib.mkForce "no";
-              };
-            }
-          ];
 
           "nix-daemon@".serviceConfig = {
             CPUWeight = 20;

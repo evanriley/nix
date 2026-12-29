@@ -14,7 +14,6 @@ in
       services.borgmatic.configurations.home.exclude_patterns =
         map (path: "${home}/${path}") [
           ".claude"
-          ".codex"
           ".unsloth"
           ".xlcore"
           "go"

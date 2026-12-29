@@ -15,13 +15,6 @@ in
   flake.modules.nixos.blaziken =
     { config, pkgs, ... }:
     let
-      gitBug = pkgs.git-bug.overrideAttrs (old: {
-        src = pkgs.applyPatches {
-          inherit (old) src;
-          patches = [ ./git-bug-edit-comment.patch ];
-        };
-      });
-
       refreshClone = clone: ''
         if [ ! -e ${clone}/.git ]; then
           git clone ${origin} ${clone}
@@ -96,7 +89,7 @@ in
             IPAddressAllow = "localhost";
             # The clone is created in preStart, after systemd has already applied
             # WorkingDirectory, so the service itself changes directory.
-            ExecStart = "${pkgs.bash}/bin/bash -c 'cd ${clone} && exec ${gitBug}/bin/git-bug webui --bind 127.0.0.1 --port ${toString port} --no-open${extraArgs}'";
+            ExecStart = "${pkgs.bash}/bin/bash -c 'cd ${clone} && exec ${pkgs.git-bug}/bin/git-bug webui --bind 127.0.0.1 --port ${toString port} --no-open${extraArgs}'";
             # Periodic restarts pick up bugs pushed by other machines; preStart
             # pulls them on the way back up.
             Restart = "always";
@@ -143,16 +136,16 @@ in
           ${refreshClone editClone}
           git config user.name "${user.fullName}"
           git config user.email "${user.email}"
-          if [ -z "$(${gitBug}/bin/git-bug user ls 2>/dev/null)" ]; then
-            ${gitBug}/bin/git-bug user new --non-interactive \
+          if [ -z "$(${pkgs.git-bug}/bin/git-bug user ls 2>/dev/null)" ]; then
+            ${pkgs.git-bug}/bin/git-bug user new --non-interactive \
               --name "${user.fullName}" \
               --email "${user.email}"
           elif ! git config --get git-bug.identity >/dev/null; then
             # A fresh clone has the identities but no default identity set.
-            ID=$(${gitBug}/bin/git-bug user ls | awk -v name="${user.fullName}" 'index($0, name) {print $1; exit}')
-            ${gitBug}/bin/git-bug user adopt "$ID"
+            ID=$(${pkgs.git-bug}/bin/git-bug user ls | awk -v name="${user.fullName}" 'index($0, name) {print $1; exit}')
+            ${pkgs.git-bug}/bin/git-bug user adopt "$ID"
           fi
-          ${gitBug}/bin/git-bug pull origin
+          ${pkgs.git-bug}/bin/git-bug pull origin
         '';
       };
 
@@ -168,7 +161,7 @@ in
         runtimeMaxSec = "1h";
         preStart = ''
           ${refreshClone publicClone}
-          ${gitBug}/bin/git-bug pull origin
+          ${pkgs.git-bug}/bin/git-bug pull origin
         '';
       };
 
