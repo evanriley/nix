@@ -100,7 +100,13 @@ in
           description = "Shared sccache server backed by the CI GCS bucket";
           unitConfig.ConditionPathExists = "${cfg.runtimeDir}/cache-credentials";
           serviceConfig = hardenedServiceConfig // {
-            DynamicUser = true;
+            User = "buildkite-agent-ci-builder";
+            Group = "buildkite-agent-ci-builder";
+            PrivateTmp = false;
+            ReadWritePaths = [
+              "/var/lib/buildkite-agent-ci-builder"
+              "/tmp"
+            ];
             LoadCredential = [ "cache-credentials:${cfg.runtimeDir}/cache-credentials" ];
             ExecStart = lib.getExe sccacheStart;
             Restart = "on-failure";
