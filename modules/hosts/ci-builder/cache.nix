@@ -1,7 +1,9 @@
 { config, ... }:
 let
   inherit (config.meta) secrets;
-  store = "s3://ci-builder-512119-maybe-ci-cache?endpoint=storage.googleapis.com&region=auto&compression=zstd";
+  inherit (config.flake.lib) hardenedServiceConfig;
+  bucket = "ci-builder-512119-maybe-ci-cache";
+  store = "s3://${bucket}?endpoint=storage.googleapis.com&region=auto&compression=zstd";
   publicKey = "maybe-ci-1:OL1ilQ7u5eRHlhqJfRmrodIRZ4Bp7kk/i7gekhB1Fh4=";
   mainAgent = "buildkite-agent-main";
 in
@@ -47,6 +49,41 @@ in
           fi
         '';
       };
+      sccacheStart = pkgs.writeShellApplication {
+        name = "ci-sccache-start";
+        runtimeInputs = [ pkgs.gawk ];
+        text = ''
+          read_cred() {
+            awk -v key="$1" -F= '
+              $1 ~ "^[[:space:]]*" key "[[:space:]]*$" {
+                sub(/^[^=]*=/, "")
+                gsub(/^[[:space:]]+|[[:space:]]+$/, "")
+                print
+                exit
+              }
+            ' "$CREDENTIALS_DIRECTORY/cache-credentials"
+          }
+          AWS_ACCESS_KEY_ID=$(read_cred aws_access_key_id)
+          AWS_SECRET_ACCESS_KEY=$(read_cred aws_secret_access_key)
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "cache-credentials is missing aws_access_key_id or aws_secret_access_key" >&2
+            exit 1
+          fi
+          export AWS_ACCESS_KEY_ID
+          export AWS_SECRET_ACCESS_KEY
+          export AWS_EC2_METADATA_DISABLED=true
+          export SCCACHE_BUCKET=${bucket}
+          export SCCACHE_ENDPOINT=https://storage.googleapis.com
+          export SCCACHE_REGION=auto
+          export SCCACHE_S3_KEY_PREFIX=sccache/
+          export SCCACHE_S3_USE_SSL=true
+          export SCCACHE_IDLE_TIMEOUT=0
+          export SCCACHE_NO_DAEMON=1
+          export SCCACHE_START_SERVER=1
+          export SCCACHE_SERVER_PORT=4226
+          exec ${lib.getExe pkgs.sccache}
+        '';
+      };
     in
     {
       options.ciBuilder.cacheStore = lib.mkOption {
@@ -55,7 +92,25 @@ in
         description = "Binary cache, with at least one query parameter, that receives the closures of big-parallel outputs built here.";
       };
 
-      config.nix.settings.post-build-hook = lib.getExe upload;
+      config = {
+        nix.settings.post-build-hook = lib.getExe upload;
+
+        systemd.services.sccache = {
+          description = "Shared sccache server backed by the CI GCS bucket";
+          unitConfig.ConditionPathExists = "${cfg.runtimeDir}/cache-credentials";
+          serviceConfig = hardenedServiceConfig // {
+            DynamicUser = true;
+            LoadCredential = [ "cache-credentials:${cfg.runtimeDir}/cache-credentials" ];
+            ExecStart = lib.getExe sccacheStart;
+            Restart = "on-failure";
+            RestartSec = 5;
+            RestrictAddressFamilies = [
+              "AF_INET"
+              "AF_INET6"
+            ];
+          };
+        };
+      };
     };
 
   flake.modules.nixos.blaziken =

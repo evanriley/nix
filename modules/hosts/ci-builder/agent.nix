@@ -38,10 +38,13 @@ in
         '';
         extraGroups = [ ];
         tags.queue = "spot-builders";
-        runtimePackages = buildkiteJobPackages pkgs config.nix.package;
+        runtimePackages = buildkiteJobPackages pkgs config.nix.package ++ [ pkgs.sccache ];
       };
 
       systemd.services.${agent} = {
+        wants = [ "sccache.service" ];
+        after = [ "sccache.service" ];
+        environment.SCCACHE_SERVER_PORT = "4226";
         unitConfig = {
           ConditionPathExists = "${runtimeDir}/agent-token";
           SuccessAction = "poweroff";
