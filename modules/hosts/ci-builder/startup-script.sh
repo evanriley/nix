@@ -80,6 +80,7 @@ nix-env --profile "$system_profile" --set "$system"
 "$switch_to_configuration" switch
 
 mv "$fetched_token_file" "$token_file"
+systemctl start --no-block sccache.service || true
 systemctl start "$agent_unit"
 if ! systemctl is-active --quiet "$agent_unit"; then
   echo "$agent_unit is not active after start; expected it to run with the token. Check: journalctl -u $agent_unit" >&2

@@ -42,8 +42,6 @@ in
       };
 
       systemd.services.${agent} = {
-        wants = [ "sccache.service" ];
-        after = [ "sccache.service" ];
         environment.SCCACHE_SERVER_PORT = "4226";
         unitConfig = {
           ConditionPathExists = "${runtimeDir}/agent-token";

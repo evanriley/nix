@@ -69,6 +69,7 @@ in
             echo "cache-credentials is missing aws_access_key_id or aws_secret_access_key" >&2
             exit 1
           fi
+          export HOME=/tmp
           export AWS_ACCESS_KEY_ID
           export AWS_SECRET_ACCESS_KEY
           export AWS_EC2_METADATA_DISABLED=true
@@ -105,6 +106,7 @@ in
             Restart = "on-failure";
             RestartSec = 5;
             RestrictAddressFamilies = [
+              "AF_UNIX"
               "AF_INET"
               "AF_INET6"
             ];
