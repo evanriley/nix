@@ -255,6 +255,7 @@ pair (`disko.nix`) with GRUB on both. It imports `nixos.server` and
 | git-bug web UI behind Anubis, Pocket ID login | `bugs-edit.pis.fyi` | `git-bug.nix` |
 | Pocket ID (OIDC provider) | `id.pis.fyi` | `pocket-id.nix` |
 | NewsBlur RSS reader, newsletters | `news.pis.fyi` | `newsblur.nix` |
+| MusicBrainz mirror with Solr search (Tailscale-only) | `musicbrainz.pis.fyi` | `musicbrainz.nix` |
 | KOReader sync (crosspoint-sync), Hardcover connector | `kosync.pis.fyi` | `kosync.nix` |
 | Change short links | `cl.pis.fyi/<n>` | `gerrit.nix` |
 | Bug short links | `b.pis.fyi/<id>` | `git-bug.nix` |
@@ -270,6 +271,24 @@ pair (`disko.nix`) with GRUB on both. It imports `nixos.server` and
 | Borg backups | BorgBase | `backup.nix` |
 | Nightly deploy, health check | 06:30 timer | `deploy.nix`, `monitoring.nix` |
 | RAID, disk and service alerts | healthchecks.io | `monitoring.nix` |
+
+### MusicBrainz mirror
+
+`musicbrainz.nix` runs a self-hosted MusicBrainz mirror with Postgres, Valkey,
+and pre-built Solr search indexes (`mb-solr`) under Podman, served over HTTPS
+at `musicbrainz.pis.fyi` to Tailscale and localhost only. `/var/lib/musicbrainz`
+is intentionally excluded from off-site backups.
+
+One-time bootstrap after deploying:
+
+```sh
+sudoedit /var/lib/musicbrainz/secrets/metabrainz_access_token
+sudo musicbrainz-bootstrap
+```
+
+`musicbrainz-replicate.timer` runs hourly (no-op while the token file is empty)
+and `musicbrainz-search-refresh.timer` refreshes pre-built Solr archives every
+Sunday at 04:00.
 
 ### Mail
 
