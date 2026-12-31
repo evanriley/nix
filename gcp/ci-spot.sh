@@ -147,8 +147,7 @@ echo "--- cache service accounts"
 create_service_account maybe-ci-cache-writer "maybe CI cache writer"
 create_service_account maybe-ci-cache-reader "maybe CI cache reader"
 for binding in \
-  maybe-ci-cache-writer:roles/storage.objectCreator \
-  maybe-ci-cache-writer:roles/storage.objectViewer \
+  maybe-ci-cache-writer:roles/storage.objectUser \
   maybe-ci-cache-reader:roles/storage.objectViewer; do
   retry_binding gcloud storage buckets add-iam-policy-binding "gs://$bucket" \
     --project="$project" --role="${binding#*:}" \

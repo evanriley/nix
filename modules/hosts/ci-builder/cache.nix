@@ -82,6 +82,14 @@ in
           export SCCACHE_NO_DAEMON=1
           export SCCACHE_START_SERVER=1
           export SCCACHE_SERVER_PORT=4226
+          if [ -s "$CREDENTIALS_DIRECTORY/agent-name" ]; then
+            IFS= read -r agent_name < "$CREDENTIALS_DIRECTORY/agent-name" || true
+            agent_name=''${agent_name//[[:space:]]/}
+            if [ -n "$agent_name" ]; then
+              export SCCACHE_BASEDIRS="/var/lib/buildkite-agent-ci-builder/builds/$agent_name"
+            fi
+          fi
+          export SCCACHE_LOG=warn
           exec ${lib.getExe pkgs.sccache}
         '';
       };
@@ -107,7 +115,10 @@ in
               "/var/lib/buildkite-agent-ci-builder"
               "/tmp"
             ];
-            LoadCredential = [ "cache-credentials:${cfg.runtimeDir}/cache-credentials" ];
+            LoadCredential = [
+              "cache-credentials:${cfg.runtimeDir}/cache-credentials"
+              "agent-name:${cfg.runtimeDir}/agent-name"
+            ];
             ExecStart = lib.getExe sccacheStart;
             Restart = "on-failure";
             RestartSec = 5;
