@@ -35,6 +35,11 @@ in
       };
     in
     {
+      networking.firewall.interfaces.podman-mb = {
+        allowedTCPPorts = [ 53 ];
+        allowedUDPPorts = [ 53 ];
+      };
+
       systemd.tmpfiles.rules = [
         "d ${stateDir} 0755 root root -"
         "d ${stateDir}/pgdata 0755 root root -"
@@ -203,7 +208,9 @@ in
           name = "musicbrainz-bootstrap";
           runtimeInputs = [ config.virtualisation.podman.package ];
           text = ''
+            echo "Fetching and importing MusicBrainz database..."
             podman exec musicbrainz-web createdb.sh -fetch
+            echo "Fetching and loading Solr search indexes..."
             podman exec musicbrainz-search sh -ec \
               'fetch-backup-archives && load-backup-archives && remove-backup-archives'
           '';
