@@ -93,7 +93,7 @@ in
           musicbrainz-search = {
             image = images.search;
             environment = {
-              SOLR_HEAP = "4g";
+              SOLR_HEAP = "6g";
               LOG4J_FORMAT_MSG_NO_LOOKUPS = "true";
             };
             volumes = [
